@@ -46,6 +46,10 @@ html body.ytmd-video-bg-active {
   background-color: transparent !important;
 }
 
+html.ytmd-video-bg-active {
+  background: #000 !important;
+}
+
 html body.ytmd-video-bg-active #layout #nav-bar-background {
   background: rgb(0 0 0 / var(--ytmd-video-bg-top-dim, 0.45)) !important;
   backdrop-filter: blur(var(--ytmd-video-bg-top-blur, 24px)) !important;
@@ -53,6 +57,13 @@ html body.ytmd-video-bg-active #layout #nav-bar-background {
 
 html body.ytmd-video-bg-active #layout #player-bar-background {
   background: rgb(0 0 0 / var(--ytmd-video-bg-bottom-dim, 0.45)) !important;
+  backdrop-filter: blur(var(--ytmd-video-bg-bottom-blur, 24px)) !important;
+}
+
+html body.ytmd-video-bg-active ytmusic-player-bar {
+  background-color: rgb(
+    0 0 0 / var(--ytmd-video-bg-bottom-dim, 0.45)
+  ) !important;
   backdrop-filter: blur(var(--ytmd-video-bg-bottom-blur, 24px)) !important;
 }
 

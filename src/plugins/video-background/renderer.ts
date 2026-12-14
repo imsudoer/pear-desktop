@@ -117,6 +117,7 @@ export class VideoBackgroundRenderer {
     this.layer?.remove();
     this.clearPanelSurfaces();
     document.body.classList.remove(BODY_CLASS);
+    document.documentElement.classList.remove(BODY_CLASS);
     for (const property of [
       '--ytmd-video-bg-side-dim',
       '--ytmd-video-bg-side-blur',
@@ -345,6 +346,11 @@ export class VideoBackgroundRenderer {
         blur: Math.min(40, Math.max(0, config.bottomPanelBlur)),
       },
       {
+        selector: 'ytmusic-player-bar',
+        alpha: Math.min(100, Math.max(0, config.bottomPanelDim)) / 100,
+        blur: Math.min(40, Math.max(0, config.bottomPanelBlur)),
+      },
+      {
         selector: '#guide-wrapper',
         alpha: Math.min(100, Math.max(0, config.sidePanelDim)) / 100,
         blur: Math.min(40, Math.max(0, config.sidePanelBlur)),
@@ -484,6 +490,7 @@ export class VideoBackgroundRenderer {
 
     if (active) {
       document.body.classList.add(BODY_CLASS);
+      document.documentElement.classList.add(BODY_CLASS);
       this.applyPanelSurfaces();
       this.resizeCanvas();
       this.drawFrame();
@@ -494,6 +501,7 @@ export class VideoBackgroundRenderer {
     this.layer?.classList.remove(VISIBLE_CLASS);
     this.clearPanelSurfaces();
     document.body.classList.remove(BODY_CLASS);
+    document.documentElement.classList.remove(BODY_CLASS);
     this.stopDrawing();
   }
 
