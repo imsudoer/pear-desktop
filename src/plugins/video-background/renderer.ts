@@ -1,0 +1,595 @@
+import { t } from '@/i18n';
+import { createAddToToastAction } from '@/plugins/utils/renderer';
+import { waitForElement } from '@/utils/wait-for-element';
+
+import type { VideoBackgroundConfig } from './types';
+import type { RendererContext } from '@/types/contexts';
+import type { MusicPlayer } from '@/types/music-player';
+import type { AppElement } from '@/types/queue';
+
+const BODY_CLASS = 'ytmd-video-bg-active';
+const VISIBLE_CLASS = 'ytmd-video-background-visible';
+const TOGGLE_ID = 'ytmd-video-background-toggle';
+const LAYER_ID = 'ytmd-video-background';
+const MAX_CANVAS_WIDTH = 1920;
+const TARGET_FPS = 30;
+
+type VideoFrameVideo = HTMLVideoElement & {
+  requestVideoFrameCallback?: (
+    callback: (now: number, metadata: unknown) => void,
+  ) => number;
+  cancelVideoFrameCallback?: (handle: number) => void;
+};
+
+const getVideo = (): VideoFrameVideo | null =>
+  document.querySelector<VideoFrameVideo>('video.html5-main-video') ??
+  document.querySelector<VideoFrameVideo>('video');
+
+export class VideoBackgroundRenderer {
+  config: VideoBackgroundConfig | null = null;
+  api: MusicPlayer | null = null;
+  setConfig:
+    | ((
+        config: Partial<Omit<VideoBackgroundConfig, 'enabled'>>,
+      ) => Promise<void> | void)
+    | null = null;
+
+  layer: HTMLDivElement | null = null;
+  canvas: HTMLCanvasElement | null = null;
+  context: CanvasRenderingContext2D | null = null;
+  button: HTMLElement | null = null;
+  video: VideoFrameVideo | null = null;
+
+  isActive = false;
+  stopped = false;
+  drawErrorLogged = false;
+
+  frameHandle = 0;
+  rafHandle = 0;
+  lastDrawAt = 0;
+  frameCallback: ((now: number) => void) | null = null;
+
+  resizeHandler: (() => void) | null = null;
+  playbackHandler: (() => void) | null = null;
+  dataHandler: (() => void) | null = null;
+  observer: MutationObserver | null = null;
+  ticker: ReturnType<typeof setInterval> | null = null;
+
+  async start({ getConfig }: RendererContext<VideoBackgroundConfig>) {
+    this.stopped = false;
+    this.config = await getConfig();
+
+    this.mountLayer();
+    this.applyConfig();
+  }
+
+  async onPlayerApiReady(
+    api: MusicPlayer,
+    { getConfig, setConfig }: RendererContext<VideoBackgroundConfig>,
+  ) {
+    this.api = api;
+    this.setConfig = setConfig;
+    this.config = await getConfig();
+
+    if (!this.button) {
+      this.button = this.createButton();
+    }
+
+    this.applyConfig();
+    this.bindEvents();
+    await this.mountButton();
+    this.refresh();
+  }
+
+  onConfigChange(newConfig: VideoBackgroundConfig) {
+    this.config = newConfig;
+    this.applyConfig();
+  }
+
+  stop() {
+    this.stopped = true;
+    this.stopDrawing();
+
+    if (this.dataHandler) {
+      document.removeEventListener('videodatachange', this.dataHandler);
+    }
+    if (this.video) {
+      if (this.dataHandler) {
+        this.video.removeEventListener('peard:src-changed', this.dataHandler);
+      }
+      if (this.playbackHandler) {
+        this.video.removeEventListener('play', this.playbackHandler);
+        this.video.removeEventListener('seeked', this.playbackHandler);
+        this.video.removeEventListener('loadeddata', this.playbackHandler);
+      }
+    }
+    if (this.resizeHandler) {
+      window.removeEventListener('resize', this.resizeHandler);
+    }
+
+    this.observer?.disconnect();
+    if (this.ticker) {
+      clearInterval(this.ticker);
+    }
+
+    this.button?.remove();
+    this.layer?.remove();
+    document.body.classList.remove(BODY_CLASS);
+    for (const property of [
+      '--ytmd-video-bg-side-dim',
+      '--ytmd-video-bg-side-blur',
+      '--ytmd-video-bg-top-dim',
+      '--ytmd-video-bg-top-blur',
+    ]) {
+      document.body.style.removeProperty(property);
+    }
+
+    this.config = null;
+    this.api = null;
+    this.setConfig = null;
+    this.layer = null;
+    this.canvas = null;
+    this.context = null;
+    this.button = null;
+    this.video = null;
+    this.isActive = false;
+    this.frameCallback = null;
+    this.resizeHandler = null;
+    this.playbackHandler = null;
+    this.dataHandler = null;
+    this.observer = null;
+    this.ticker = null;
+  }
+
+  private mountLayer() {
+    if (this.layer || !document.body) {
+      return;
+    }
+
+    const layer = document.createElement('div');
+    layer.id = LAYER_ID;
+
+    const canvas = document.createElement('canvas');
+    const scrim = document.createElement('div');
+    scrim.className = 'ytmd-video-background-scrim';
+    layer.append(canvas, scrim);
+
+    document.body.prepend(layer);
+
+    this.layer = layer;
+    this.canvas = canvas;
+    this.context = canvas.getContext('2d', {
+      alpha: false,
+      desynchronized: true,
+    });
+  }
+
+  private bindEvents() {
+    this.video = getVideo();
+
+    this.dataHandler = () => {
+      this.refresh();
+    };
+    this.playbackHandler = () => {
+      if (!this.isActive) {
+        return;
+      }
+      this.drawFrame();
+      this.startDrawing();
+    };
+    this.resizeHandler = () => {
+      this.resizeCanvas();
+    };
+
+    document.addEventListener('videodatachange', this.dataHandler);
+    this.video?.addEventListener('peard:src-changed', this.dataHandler);
+    this.video?.addEventListener('play', this.playbackHandler);
+    this.video?.addEventListener('seeked', this.playbackHandler);
+    this.video?.addEventListener('loadeddata', this.playbackHandler);
+
+    window.addEventListener('resize', this.resizeHandler);
+
+    this.observer = new MutationObserver(() => {
+      this.refresh();
+    });
+    const appLayout = document.querySelector('ytmusic-app-layout');
+    if (appLayout) {
+      this.observer.observe(appLayout, {
+        attributeFilter: ['player-page-open', 'player-ui-state'],
+      });
+    }
+    const playerPage = document.querySelector('#player-page');
+    if (playerPage) {
+      this.observer.observe(playerPage, { attributes: true });
+    }
+
+    this.ticker = setInterval(() => {
+      this.refresh();
+    }, 1500);
+  }
+
+  private async mountButton() {
+    const rightControls = await waitForElement<HTMLElement>(
+      '.right-controls-buttons',
+      {
+        maxRetry: 240,
+        retryInterval: 250,
+      },
+    );
+
+    if (this.stopped || !this.button || this.button.parentElement) {
+      return;
+    }
+
+    // The volume button is the first child, so prepending puts this toggle
+    // immediately to its left.
+    rightControls.prepend(this.button);
+    this.updateButton(this.hasVideoClip());
+  }
+
+  private createButton(): HTMLElement {
+    const button = document.createElement('yt-icon-button');
+    button.id = TOGGLE_ID;
+    button.className =
+      'ytmd-video-background-toggle style-scope ytmusic-player-bar';
+    button.setAttribute('aria-disabled', 'false');
+    button.setAttribute('aria-pressed', 'false');
+    button.setAttribute('role', 'button');
+    button.setAttribute('tabindex', '0');
+    button.innerHTML = `
+      <span class="yt-icon-shape style-scope yt-icon yt-spec-icon-shape">
+        <div style="width: 100%; height: 100%; display: block; fill: currentcolor;">
+          <svg
+            class="style-scope yt-icon"
+            preserveAspectRatio="xMidYMid meet"
+            style="pointer-events: none; display: block; width: 100%; height: 100%;"
+            viewBox="0 0 24 24"
+          >
+            <g class="style-scope yt-icon">
+              <path
+                class="style-scope yt-icon"
+                d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"
+              ></path>
+            </g>
+          </svg>
+        </div>
+      </span>
+    `;
+
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this.toggle();
+    });
+    button.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      this.toggle();
+    });
+
+    return button;
+  }
+
+  private applyConfig() {
+    const config = this.config;
+    if (!config) {
+      return;
+    }
+
+    if (this.layer) {
+      this.layer.style.setProperty(
+        '--ytmd-video-background-dim',
+        String(config.dim / 100),
+      );
+      this.layer.style.setProperty(
+        '--ytmd-video-background-blur',
+        `${config.blur}px`,
+      );
+    }
+
+    const sideDim = Math.min(100, Math.max(0, config.sidePanelDim)) / 100;
+    const extraTopDim = Math.max(0, config.topPanelDim) / 100;
+    const topDim = Math.min(0.9, 0.45 + extraTopDim);
+    document.body.style.setProperty(
+      '--ytmd-video-bg-side-dim',
+      String(sideDim),
+    );
+    document.body.style.setProperty(
+      '--ytmd-video-bg-side-blur',
+      `${Math.max(0, config.sidePanelBlur)}px`,
+    );
+    document.body.style.setProperty('--ytmd-video-bg-top-dim', String(topDim));
+    document.body.style.setProperty(
+      '--ytmd-video-bg-top-blur',
+      `${24 + Math.max(0, config.topPanelBlur)}px`,
+    );
+
+    this.resizeCanvas();
+    this.refresh();
+
+    if (this.isActive) {
+      this.drawFrame();
+    }
+  }
+
+  private refresh() {
+    if (this.stopped || !this.config) {
+      return;
+    }
+
+    const hasClip = this.hasVideoClip();
+    this.updateButton(hasClip);
+
+    const shouldShow =
+      this.config.active &&
+      hasClip &&
+      (!this.config.onlyOnPlayerPage || this.isPlayerPageOpen());
+
+    this.setActive(shouldShow);
+  }
+
+  private updateButton(hasClip: boolean) {
+    const button = this.button;
+    if (!button) {
+      return;
+    }
+
+    const pressed = hasClip && this.config?.active === true;
+    const label = !hasClip
+      ? t('plugins.video-background.button.no-video')
+      : pressed
+        ? t('plugins.video-background.button.on')
+        : t('plugins.video-background.button.off');
+
+    button.setAttribute('aria-pressed', String(pressed));
+    button.setAttribute('aria-disabled', String(!hasClip));
+    button.classList.toggle('ytmd-video-background-toggle-disabled', !hasClip);
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  }
+
+  private hasVideoClip(): boolean {
+    const details = this.api?.getPlayerResponse()?.videoDetails;
+    if (!details) {
+      return false;
+    }
+
+    return details.musicVideoType !== 'MUSIC_VIDEO_TYPE_ATV';
+  }
+
+  private isPlayerPageOpen(): boolean {
+    const appLayout = document.querySelector('ytmusic-app-layout');
+    if (appLayout?.hasAttribute('player-page-open')) {
+      return true;
+    }
+
+    return (
+      document.querySelector('#layout')?.hasAttribute('player-page-open') ??
+      false
+    );
+  }
+
+  private toggle() {
+    if (!this.hasVideoClip()) {
+      const app = document.querySelector<AppElement>('ytmusic-app');
+      app?.handleAddToToastAction?.(
+        createAddToToastAction(t('plugins.video-background.toast.no-video')),
+      );
+      return;
+    }
+
+    const config = this.config;
+    if (!config) {
+      return;
+    }
+
+    const active = !config.active;
+    this.config = { ...config, active };
+    Promise.resolve(this.setConfig?.({ active })).catch((error: unknown) => {
+      console.error(
+        '[video-background] failed to save the toggle state',
+        error,
+      );
+    });
+    this.refresh();
+  }
+
+  private setActive(active: boolean) {
+    if (this.isActive === active) {
+      return;
+    }
+
+    this.isActive = active;
+
+    if (active) {
+      document.body.classList.add(BODY_CLASS);
+      this.resizeCanvas();
+      this.drawFrame();
+      this.startDrawing();
+      return;
+    }
+
+    this.layer?.classList.remove(VISIBLE_CLASS);
+    document.body.classList.remove(BODY_CLASS);
+    this.stopDrawing();
+  }
+
+  private resizeCanvas() {
+    const canvas = this.canvas;
+    if (!canvas) {
+      return;
+    }
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.max(
+      2,
+      Math.min(MAX_CANVAS_WIDTH, Math.round(window.innerWidth * dpr)),
+    );
+    const height = Math.max(
+      2,
+      Math.round(width * (window.innerHeight / Math.max(1, window.innerWidth))),
+    );
+
+    if (canvas.width === width && canvas.height === height) {
+      return;
+    }
+
+    canvas.width = width;
+    canvas.height = height;
+
+    if (this.isActive) {
+      this.drawFrame();
+    }
+  }
+
+  private drawFrame(): boolean {
+    const canvas = this.canvas;
+    const context = this.context;
+    const video = this.video;
+
+    if (!canvas || !context || !video) {
+      return false;
+    }
+    if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+      return false;
+    }
+
+    const canvasWidth = canvas.width;
+    const canvasHeight = canvas.height;
+    const videoWidth = video.videoWidth;
+    const videoHeight = video.videoHeight;
+    const fit = this.config?.fit ?? 'cover';
+
+    try {
+      context.fillStyle = '#000';
+      context.fillRect(0, 0, canvasWidth, canvasHeight);
+
+      if (fit === 'fill') {
+        context.drawImage(
+          video,
+          0,
+          0,
+          videoWidth,
+          videoHeight,
+          0,
+          0,
+          canvasWidth,
+          canvasHeight,
+        );
+      } else if (fit === 'contain') {
+        const scale = Math.min(
+          canvasWidth / videoWidth,
+          canvasHeight / videoHeight,
+        );
+        const targetWidth = videoWidth * scale;
+        const targetHeight = videoHeight * scale;
+        context.drawImage(
+          video,
+          0,
+          0,
+          videoWidth,
+          videoHeight,
+          (canvasWidth - targetWidth) / 2,
+          (canvasHeight - targetHeight) / 2,
+          targetWidth,
+          targetHeight,
+        );
+      } else {
+        const canvasAspect = canvasWidth / canvasHeight;
+        const videoAspect = videoWidth / videoHeight;
+
+        let sourceX = 0;
+        let sourceY = 0;
+        let sourceWidth = videoWidth;
+        let sourceHeight = videoHeight;
+
+        if (videoAspect > canvasAspect) {
+          sourceWidth = videoHeight * canvasAspect;
+          sourceX = (videoWidth - sourceWidth) / 2;
+        } else {
+          sourceHeight = videoWidth / canvasAspect;
+          sourceY = (videoHeight - sourceHeight) / 2;
+        }
+
+        context.drawImage(
+          video,
+          sourceX,
+          sourceY,
+          sourceWidth,
+          sourceHeight,
+          0,
+          0,
+          canvasWidth,
+          canvasHeight,
+        );
+      }
+    } catch (error) {
+      if (!this.drawErrorLogged) {
+        this.drawErrorLogged = true;
+        console.error('[video-background] failed to draw a video frame', error);
+      }
+      return false;
+    }
+
+    this.layer?.classList.add(VISIBLE_CLASS);
+
+    return true;
+  }
+
+  private startDrawing() {
+    this.stopDrawing();
+
+    const video = this.video;
+    if (!video) {
+      return;
+    }
+
+    this.frameCallback = (now: number) => {
+      this.frameHandle = 0;
+      this.rafHandle = 0;
+
+      if (!this.isActive) {
+        return;
+      }
+
+      if (now - this.lastDrawAt >= 1000 / TARGET_FPS) {
+        this.drawFrame();
+        this.lastDrawAt = now;
+      }
+
+      this.scheduleFrame();
+    };
+
+    this.scheduleFrame();
+  }
+
+  private scheduleFrame() {
+    const video = this.video;
+    if (!video || !this.isActive || !this.frameCallback) {
+      return;
+    }
+
+    if (video.requestVideoFrameCallback) {
+      this.frameHandle = video.requestVideoFrameCallback(this.frameCallback);
+      return;
+    }
+
+    this.rafHandle = requestAnimationFrame(this.frameCallback);
+  }
+
+  private stopDrawing() {
+    if (this.frameHandle && this.video?.cancelVideoFrameCallback) {
+      this.video.cancelVideoFrameCallback(this.frameHandle);
+    }
+    this.frameHandle = 0;
+
+    if (this.rafHandle) {
+      cancelAnimationFrame(this.rafHandle);
+    }
+    this.rafHandle = 0;
+  }
+}
+
+export default new VideoBackgroundRenderer();

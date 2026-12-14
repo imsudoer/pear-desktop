@@ -1,0 +1,34 @@
+import { t } from '@/i18n';
+import { createPlugin } from '@/utils';
+
+import { menu } from './menu';
+import renderer, { type VideoBackgroundRenderer } from './renderer';
+import style from './style.css?inline';
+
+import type { VideoBackgroundConfig } from './types';
+
+export default createPlugin<
+  unknown,
+  unknown,
+  VideoBackgroundRenderer,
+  VideoBackgroundConfig
+>({
+  name: () => t('plugins.video-background.name'),
+  description: () => t('plugins.video-background.description'),
+  restartNeeded: false,
+  config: {
+    enabled: true,
+    active: true,
+    onlyOnPlayerPage: true,
+    fit: 'cover',
+    dim: 55,
+    blur: 6,
+    sidePanelDim: 0,
+    sidePanelBlur: 0,
+    topPanelDim: 0,
+    topPanelBlur: 0,
+  },
+  stylesheets: [style],
+  menu,
+  renderer,
+});

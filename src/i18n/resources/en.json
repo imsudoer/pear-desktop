@@ -964,6 +964,74 @@
       "description": "Prevents the player from popping up when playing a song",
       "name": "Unobtrusive Player"
     },
+    "video-background": {
+      "button": {
+        "no-video": "This song has no music video",
+        "off": "Turn on the video background",
+        "on": "Turn off the video background"
+      },
+      "description": "Shows the music video as a dimmed full-window background, with a toggle in the player bar",
+      "menu": {
+        "active": "Show the video background",
+        "blur": {
+          "label": "Background blur",
+          "submenu": {
+            "pixels": "{{pixels}} px"
+          }
+        },
+        "dim": {
+          "label": "Background dimming",
+          "submenu": {
+            "percent": "{{percent}}%"
+          }
+        },
+        "fit": {
+          "label": "Video fit",
+          "submenu": {
+            "contain": "Fit whole video (bars)",
+            "cover": "Fill (crop edges)",
+            "fill": "Stretch to fill"
+          }
+        },
+        "only-player-page": "Only on the track page",
+        "panels": {
+          "side": {
+            "blur": {
+              "label": "Extra blur",
+              "submenu": {
+                "pixels": "{{pixels}} px"
+              }
+            },
+            "dim": {
+              "label": "Extra dimming",
+              "submenu": {
+                "percent": "{{percent}}%"
+              }
+            },
+            "label": "Left panel"
+          },
+          "top": {
+            "blur": {
+              "label": "Extra blur",
+              "submenu": {
+                "pixels": "{{pixels}} px"
+              }
+            },
+            "dim": {
+              "label": "Extra dimming",
+              "submenu": {
+                "percent": "{{percent}}%"
+              }
+            },
+            "label": "Top bar"
+          }
+        }
+      },
+      "name": "Video background",
+      "toast": {
+        "no-video": "This song has no music video"
+      }
+    },
     "video-toggle": {
       "description": "Adds a button to switch between Video/Song mode. can also optionally remove the whole video tab",
       "menu": {
