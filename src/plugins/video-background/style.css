@@ -120,6 +120,23 @@ body.ytmd-video-bg-active #song-image .html5-blur-image {
   border-radius: 50%;
 }
 
+/* The default white volume track vanishes over bright video frames. */
+html body.ytmd-video-bg-active #volume-slider #progressContainer,
+html body.ytmd-video-bg-active #expand-volume-slider #progressContainer {
+  background-color: rgb(255 255 255 / 55%) !important;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 55%) !important;
+}
+
+html body.ytmd-video-bg-active #volume-slider #primaryProgress,
+html body.ytmd-video-bg-active #expand-volume-slider #primaryProgress {
+  background-color: #fff !important;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 55%) !important;
+}
+
+html body.ytmd-video-bg-active ytmusic-player-bar {
+  color: #fff !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   #ytmd-video-background {
     transition: none;

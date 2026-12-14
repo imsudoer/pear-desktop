@@ -33,4 +33,23 @@ export default createPlugin<
   stylesheets: [style],
   menu,
   renderer,
+  backend: {
+    async start({ window }) {
+      if (process.platform !== 'win32') {
+        return;
+      }
+
+      try {
+        const { nativeTheme } = await import('electron');
+        nativeTheme.themeSource = 'dark';
+        window.setTitleBarOverlay({
+          color: '#0f0f0f',
+          symbolColor: '#ffffff',
+          height: 32,
+        });
+      } catch (error) {
+        console.warn('[video-background] cannot theme the title bar', error);
+      }
+    },
+  },
 });
