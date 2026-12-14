@@ -220,6 +220,8 @@ export default createPlugin<
       let handedOver = false;
       let handoverTimeout: ReturnType<typeof setTimeout> | undefined;
       const fadingOut = new Set<HTMLAudioElement>();
+      let pendingFadeOut: (() => void) | undefined;
+      let pendingFadeOutAudio: HTMLAudioElement | undefined;
 
       const fadeOptions = (fadeDuration?: number) => ({
         fadeScaling: this.config?.fadeScaling,
@@ -261,6 +263,9 @@ export default createPlugin<
       };
       let videoFader: VolumeFader | undefined;
       const fadeInVideo = () => {
+        // `play` can arrive while the stream is still loading; a ramp started
+        // then finishes in silence and the song jumps in at full volume later
+        if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
         videoFader?.stop();
         videoGain.volume = 0;
         videoFader = new VolumeFader(
@@ -286,6 +291,33 @@ export default createPlugin<
           audio,
           fadeOptions(this.config?.fadeOutDuration),
         ).fadeTo(0, () => unload(audio));
+      };
+
+      // The old song must stay at full volume until the next one is actually
+      // audible: fading on the song change left a silent gap whenever the next
+      // stream was slow to start
+      const fadeOutWhenNewSongPlays = (audio: HTMLAudioElement) => {
+        let finished = false;
+        const finish = () => {
+          if (finished) return;
+          finished = true;
+          clearInterval(poll);
+          clearTimeout(limit);
+          video.removeEventListener('playing', check);
+          if (pendingFadeOut === finish) pendingFadeOut = undefined;
+          if (pendingFadeOutAudio === audio) pendingFadeOutAudio = undefined;
+          fadeOut(audio);
+        };
+        const check = () => {
+          if (video.paused) return;
+          if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
+          finish();
+        };
+        const poll = setInterval(check, 50);
+        const limit = setTimeout(finish, 15000);
+        video.addEventListener('playing', check);
+        pendingFadeOut = finish;
+        pendingFadeOutAudio = audio;
       };
 
       const isReadyToCrossfade = () =>
@@ -392,10 +424,12 @@ export default createPlugin<
 
       const onSongChange = (videoID: string) => {
         const previous = transitionAudio;
+        // A newer track means any pending hold is over
+        pendingFadeOut?.();
         if (handedOver) {
           clearTimeout(handoverTimeout);
           handedOver = false;
-          fadeOut(previous!);
+          fadeOutWhenNewSongPlays(previous!);
         } else if (previous && isReadyToCrossfade()) {
           // Manual skip: the video has already switched, so hand over at once
           previous.playbackRate = video.playbackRate;
@@ -403,7 +437,7 @@ export default createPlugin<
           videoFader?.stop();
           videoFader = undefined;
           videoGain.volume = 0;
-          fadeOut(previous);
+          fadeOutWhenNewSongPlays(previous);
         } else {
           unload(previous);
         }
@@ -453,13 +487,21 @@ export default createPlugin<
 
       video.addEventListener('pause', () => {
         transitionAudio?.pause();
+        // The old song may still be holding the gap: stop it with the player
+        pendingFadeOutAudio?.pause();
         // A fade-out cannot resume in place; drop it
         for (const audio of fadingOut) unload(audio);
       });
 
       video.addEventListener('play', () => {
         syncTransitionAudio();
+        if (pendingFadeOutAudio?.paused)
+          pendingFadeOutAudio.play().catch(() => {});
         if (!handedOver) fadeInVideo();
+      });
+
+      video.addEventListener('playing', () => {
+        if (!handedOver && gain === 0 && !videoFader) fadeInVideo();
       });
 
       followPlayer();
