@@ -56,7 +56,8 @@ html body.ytmd-video-bg-active #layout #nav-bar-background {
 }
 
 html body.ytmd-video-bg-active #ytmd-title-bar-main-panel {
-  background-color: #030303 !important;
+  background: rgb(0 0 0 / var(--ytmd-video-bg-top-dim, 0.45)) !important;
+  backdrop-filter: blur(var(--ytmd-video-bg-top-blur, 24px)) !important;
 }
 
 html body #ytmd-title-bar-main-panel {
