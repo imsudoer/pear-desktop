@@ -150,17 +150,9 @@ export class PlayerModesRenderer {
     this.updateModeButton(this.karaokeButton, 'karaoke', config.karaokeMode);
 
     if (this.exitButton) {
-      const label = t('plugins.player-modes.exit.label');
       const title = t('plugins.player-modes.exit.title');
       this.exitButton.setAttribute('aria-label', title);
       this.exitButton.title = title;
-
-      const exitLabel = this.exitButton.querySelector<HTMLElement>(
-        '.ytmd-player-modes-exit-label',
-      );
-      if (exitLabel) {
-        exitLabel.textContent = label;
-      }
     }
   }
 
@@ -242,7 +234,6 @@ export class PlayerModesRenderer {
       >
         <path d="${EXIT_ICON}"></path>
       </svg>
-      <span class="ytmd-player-modes-exit-label"></span>
     `;
     button.addEventListener('click', (event) => {
       event.stopPropagation();

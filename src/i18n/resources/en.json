@@ -745,7 +745,6 @@
       },
       "description": "Hides the player chrome or turns the track page into a full-width lyrics screen",
       "exit": {
-        "label": "Exit",
         "title": "Exit clean mode"
       },
       "menu": {

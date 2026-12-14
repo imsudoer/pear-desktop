@@ -43,26 +43,28 @@
   border-radius: 50%;
 }
 
-/* Floating way out of clean mode; the player bar controls are hidden there. */
+/* Icon-only way out of clean mode; the player bar controls are hidden there.
+   Bottom-left keeps it away from the window controls and the in-app title bar. */
 #ytmd-player-modes-exit {
   position: fixed;
-  top: calc(var(--menu-bar-height, 0px) + 10px);
-  right: 12px;
+  bottom: calc(var(--ytmusic-player-bar-height, 34px) + 12px);
+  left: 12px;
   z-index: 10000001;
 
   display: none;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px 6px 9px;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  padding: 0;
 
+  appearance: none;
   border: 1px solid rgb(255 255 255 / 22%);
-  border-radius: 999px;
+  border-radius: 50%;
   /* Opaque enough to stay readable over a bright video frame. */
   background-color: rgb(20 20 20 / 92%);
   color: #fff;
-  font-family: inherit;
-  font-size: 12px;
-  line-height: 1;
   cursor: pointer;
 }
 
@@ -82,8 +84,8 @@ html.ytmd-player-modes-clean #ytmd-player-modes-exit {
 #ytmd-player-modes-exit svg {
   display: block;
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   fill: currentcolor;
 }
 
