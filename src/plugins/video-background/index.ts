@@ -27,6 +27,8 @@ export default createPlugin<
     sidePanelBlur: 0,
     topPanelDim: 0,
     topPanelBlur: 0,
+    bottomPanelDim: 0,
+    bottomPanelBlur: 0,
   },
   stylesheets: [style],
   menu,

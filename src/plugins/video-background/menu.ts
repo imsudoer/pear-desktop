@@ -141,5 +141,38 @@ export const menu = async ({
         },
       ],
     },
+    {
+      label: t('plugins.video-background.menu.panels.bottom.label'),
+      submenu: [
+        {
+          label: t('plugins.video-background.menu.panels.bottom.dim.label'),
+          submenu: extraDimOptions.map((percent) => ({
+            label: t(
+              'plugins.video-background.menu.panels.bottom.dim.submenu.percent',
+              { percent },
+            ),
+            type: 'radio' as const,
+            checked: config.bottomPanelDim === percent,
+            click() {
+              setConfig({ bottomPanelDim: percent });
+            },
+          })),
+        },
+        {
+          label: t('plugins.video-background.menu.panels.bottom.blur.label'),
+          submenu: extraBlurOptions.map((pixels) => ({
+            label: t(
+              'plugins.video-background.menu.panels.bottom.blur.submenu.pixels',
+              { pixels },
+            ),
+            type: 'radio' as const,
+            checked: config.bottomPanelBlur === pixels,
+            click() {
+              setConfig({ bottomPanelBlur: pixels });
+            },
+          })),
+        },
+      ],
+    },
   ];
 };

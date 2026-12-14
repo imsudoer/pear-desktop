@@ -20,4 +20,8 @@ export interface VideoBackgroundConfig {
   topPanelDim: number;
   /** Extra backdrop blur on the top bar, in pixels. */
   topPanelBlur: number;
+  /** Extra dimming on the bottom player bar, 0-100. */
+  bottomPanelDim: number;
+  /** Extra backdrop blur on the bottom player bar, in pixels. */
+  bottomPanelBlur: number;
 }

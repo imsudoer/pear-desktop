@@ -120,6 +120,8 @@ export class VideoBackgroundRenderer {
       '--ytmd-video-bg-side-blur',
       '--ytmd-video-bg-top-dim',
       '--ytmd-video-bg-top-blur',
+      '--ytmd-video-bg-bottom-dim',
+      '--ytmd-video-bg-bottom-blur',
     ]) {
       document.body.style.removeProperty(property);
     }
@@ -292,6 +294,8 @@ export class VideoBackgroundRenderer {
     const sideDim = Math.min(100, Math.max(0, config.sidePanelDim)) / 100;
     const extraTopDim = Math.max(0, config.topPanelDim) / 100;
     const topDim = Math.min(0.9, 0.45 + extraTopDim);
+    const extraBottomDim = Math.max(0, config.bottomPanelDim) / 100;
+    const bottomDim = Math.min(0.9, 0.45 + extraBottomDim);
     document.body.style.setProperty(
       '--ytmd-video-bg-side-dim',
       String(sideDim),
@@ -304,6 +308,14 @@ export class VideoBackgroundRenderer {
     document.body.style.setProperty(
       '--ytmd-video-bg-top-blur',
       `${24 + Math.max(0, config.topPanelBlur)}px`,
+    );
+    document.body.style.setProperty(
+      '--ytmd-video-bg-bottom-dim',
+      String(bottomDim),
+    );
+    document.body.style.setProperty(
+      '--ytmd-video-bg-bottom-blur',
+      `${24 + Math.max(0, config.bottomPanelBlur)}px`,
     );
 
     this.resizeCanvas();

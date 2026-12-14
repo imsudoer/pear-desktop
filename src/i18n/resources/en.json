@@ -1024,6 +1024,21 @@
               }
             },
             "label": "Top bar"
+          },
+          "bottom": {
+            "blur": {
+              "label": "Extra blur",
+              "submenu": {
+                "pixels": "{{pixels}} px"
+              }
+            },
+            "dim": {
+              "label": "Extra dimming",
+              "submenu": {
+                "percent": "{{percent}}%"
+              }
+            },
+            "label": "Bottom bar"
           }
         }
       },

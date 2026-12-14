@@ -1024,6 +1024,21 @@
               }
             },
             "label": "Верхняя панель"
+          },
+          "bottom": {
+            "blur": {
+              "label": "Доп. размытие",
+              "submenu": {
+                "pixels": "{{pixels}} px"
+              }
+            },
+            "dim": {
+              "label": "Доп. затемнение",
+              "submenu": {
+                "percent": "{{percent}}%"
+              }
+            },
+            "label": "Нижняя панель"
           }
         }
       },
