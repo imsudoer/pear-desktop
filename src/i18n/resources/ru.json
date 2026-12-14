@@ -1001,13 +1001,13 @@
         "panels": {
           "side": {
             "blur": {
-              "label": "Доп. размытие",
+              "label": "Размытие",
               "submenu": {
                 "pixels": "{{pixels}} px"
               }
             },
             "dim": {
-              "label": "Доп. затемнение",
+              "label": "Затемнение",
               "submenu": {
                 "percent": "{{percent}}%"
               }
@@ -1016,13 +1016,13 @@
           },
           "top": {
             "blur": {
-              "label": "Доп. размытие",
+              "label": "Размытие",
               "submenu": {
                 "pixels": "{{pixels}} px"
               }
             },
             "dim": {
-              "label": "Доп. затемнение",
+              "label": "Затемнение",
               "submenu": {
                 "percent": "{{percent}}%"
               }
@@ -1031,13 +1031,13 @@
           },
           "bottom": {
             "blur": {
-              "label": "Доп. размытие",
+              "label": "Размытие",
               "submenu": {
                 "pixels": "{{pixels}} px"
               }
             },
             "dim": {
-              "label": "Доп. затемнение",
+              "label": "Затемнение",
               "submenu": {
                 "percent": "{{percent}}%"
               }

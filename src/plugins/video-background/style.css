@@ -42,8 +42,18 @@
     linear-gradient(to right, rgb(0 0 0 / 0.5), transparent 300px);
 }
 
-body.ytmd-video-bg-active {
+html body.ytmd-video-bg-active {
   background-color: transparent !important;
+}
+
+html body.ytmd-video-bg-active #layout #nav-bar-background {
+  background: rgb(0 0 0 / var(--ytmd-video-bg-top-dim, 0.45)) !important;
+  backdrop-filter: blur(var(--ytmd-video-bg-top-blur, 24px)) !important;
+}
+
+html body.ytmd-video-bg-active #layout #player-bar-background {
+  background: rgb(0 0 0 / var(--ytmd-video-bg-bottom-dim, 0.45)) !important;
+  backdrop-filter: blur(var(--ytmd-video-bg-bottom-blur, 24px)) !important;
 }
 
 body.ytmd-video-bg-active ytmusic-app {

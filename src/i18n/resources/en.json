@@ -1001,13 +1001,13 @@
         "panels": {
           "side": {
             "blur": {
-              "label": "Extra blur",
+              "label": "Blur",
               "submenu": {
                 "pixels": "{{pixels}} px"
               }
             },
             "dim": {
-              "label": "Extra dimming",
+              "label": "Dimming",
               "submenu": {
                 "percent": "{{percent}}%"
               }
@@ -1016,13 +1016,13 @@
           },
           "top": {
             "blur": {
-              "label": "Extra blur",
+              "label": "Blur",
               "submenu": {
                 "pixels": "{{pixels}} px"
               }
             },
             "dim": {
-              "label": "Extra dimming",
+              "label": "Dimming",
               "submenu": {
                 "percent": "{{percent}}%"
               }
@@ -1031,13 +1031,13 @@
           },
           "bottom": {
             "blur": {
-              "label": "Extra blur",
+              "label": "Blur",
               "submenu": {
                 "pixels": "{{pixels}} px"
               }
             },
             "dim": {
-              "label": "Extra dimming",
+              "label": "Dimming",
               "submenu": {
                 "percent": "{{percent}}%"
               }

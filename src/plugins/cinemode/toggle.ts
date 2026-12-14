@@ -4,6 +4,15 @@
  * an A/V switcher, so enable it first.
  */
 export function forceVideoMode(): boolean {
+  // video-toggle draws its own A/V switch in custom mode. Forcing the native
+  // one here makes YouTube Music apply both layouts and shrinks the video.
+  if (
+    document.body.classList.contains('video-toggle-custom-mode') ||
+    document.body.classList.contains('video-toggle-force-hide')
+  ) {
+    return true;
+  }
+
   const avToggle = document.querySelector('ytmusic-av-toggle');
   if (!avToggle) {
     return false;

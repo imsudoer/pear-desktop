@@ -54,6 +54,7 @@ export class VideoBackgroundRenderer {
   dataHandler: (() => void) | null = null;
   observer: MutationObserver | null = null;
   ticker: ReturnType<typeof setInterval> | null = null;
+  savedSurfaceStyles = new Map<HTMLElement, string>();
 
   async start({ getConfig }: RendererContext<VideoBackgroundConfig>) {
     this.stopped = false;
@@ -114,6 +115,7 @@ export class VideoBackgroundRenderer {
 
     this.button?.remove();
     this.layer?.remove();
+    this.clearPanelSurfaces();
     document.body.classList.remove(BODY_CLASS);
     for (const property of [
       '--ytmd-video-bg-side-dim',
@@ -292,10 +294,8 @@ export class VideoBackgroundRenderer {
     }
 
     const sideDim = Math.min(100, Math.max(0, config.sidePanelDim)) / 100;
-    const extraTopDim = Math.max(0, config.topPanelDim) / 100;
-    const topDim = Math.min(0.9, 0.45 + extraTopDim);
-    const extraBottomDim = Math.max(0, config.bottomPanelDim) / 100;
-    const bottomDim = Math.min(0.9, 0.45 + extraBottomDim);
+    const topDim = Math.min(100, Math.max(0, config.topPanelDim)) / 100;
+    const bottomDim = Math.min(100, Math.max(0, config.bottomPanelDim)) / 100;
     document.body.style.setProperty(
       '--ytmd-video-bg-side-dim',
       String(sideDim),
@@ -307,7 +307,7 @@ export class VideoBackgroundRenderer {
     document.body.style.setProperty('--ytmd-video-bg-top-dim', String(topDim));
     document.body.style.setProperty(
       '--ytmd-video-bg-top-blur',
-      `${24 + Math.max(0, config.topPanelBlur)}px`,
+      `${Math.min(40, Math.max(0, config.topPanelBlur))}px`,
     );
     document.body.style.setProperty(
       '--ytmd-video-bg-bottom-dim',
@@ -315,15 +315,82 @@ export class VideoBackgroundRenderer {
     );
     document.body.style.setProperty(
       '--ytmd-video-bg-bottom-blur',
-      `${24 + Math.max(0, config.bottomPanelBlur)}px`,
+      `${Math.min(40, Math.max(0, config.bottomPanelBlur))}px`,
     );
 
     this.resizeCanvas();
     this.refresh();
 
     if (this.isActive) {
+      this.applyPanelSurfaces();
       this.drawFrame();
     }
+  }
+
+  private applyPanelSurfaces() {
+    const config = this.config;
+    if (!config) {
+      return;
+    }
+
+    const surfaces = [
+      {
+        selector: '#nav-bar-background',
+        alpha: Math.min(100, Math.max(0, config.topPanelDim)) / 100,
+        blur: Math.min(40, Math.max(0, config.topPanelBlur)),
+      },
+      {
+        selector: '#player-bar-background',
+        alpha: Math.min(100, Math.max(0, config.bottomPanelDim)) / 100,
+        blur: Math.min(40, Math.max(0, config.bottomPanelBlur)),
+      },
+      {
+        selector: '#guide-wrapper',
+        alpha: Math.min(100, Math.max(0, config.sidePanelDim)) / 100,
+        blur: Math.min(40, Math.max(0, config.sidePanelBlur)),
+      },
+      {
+        selector: '#mini-guide-background',
+        alpha: Math.min(100, Math.max(0, config.sidePanelDim)) / 100,
+        blur: Math.min(40, Math.max(0, config.sidePanelBlur)),
+      },
+    ];
+
+    for (const { selector, alpha, blur } of surfaces) {
+      const element = document.querySelector<HTMLElement>(selector);
+      if (!element) {
+        continue;
+      }
+
+      if (!this.savedSurfaceStyles.has(element)) {
+        this.savedSurfaceStyles.set(
+          element,
+          element.getAttribute('style') ?? '',
+        );
+      }
+
+      element.style.setProperty(
+        'background',
+        `rgb(0 0 0 / ${alpha})`,
+        'important',
+      );
+      element.style.setProperty(
+        'backdrop-filter',
+        `blur(${blur}px)`,
+        'important',
+      );
+    }
+  }
+
+  private clearPanelSurfaces() {
+    for (const [element, style] of this.savedSurfaceStyles) {
+      if (style) {
+        element.setAttribute('style', style);
+      } else {
+        element.removeAttribute('style');
+      }
+    }
+    this.savedSurfaceStyles.clear();
   }
 
   private refresh() {
@@ -417,6 +484,7 @@ export class VideoBackgroundRenderer {
 
     if (active) {
       document.body.classList.add(BODY_CLASS);
+      this.applyPanelSurfaces();
       this.resizeCanvas();
       this.drawFrame();
       this.startDrawing();
@@ -424,6 +492,7 @@ export class VideoBackgroundRenderer {
     }
 
     this.layer?.classList.remove(VISIBLE_CLASS);
+    this.clearPanelSurfaces();
     document.body.classList.remove(BODY_CLASS);
     this.stopDrawing();
   }

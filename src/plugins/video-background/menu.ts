@@ -1,4 +1,4 @@
-import { t } from '@/i18n';
+﻿import { t } from '@/i18n';
 
 import { type VideoBackgroundConfig } from './types';
 
@@ -7,8 +7,8 @@ import type { MenuContext } from '@/types/contexts';
 
 const dimOptions = [30, 45, 55, 60, 75] as const;
 const blurOptions = [0, 4, 6, 8, 16, 24] as const;
-const extraDimOptions = [0, 10, 20, 30, 45] as const;
-const extraBlurOptions = [0, 4, 8, 16, 24, 32] as const;
+const panelDimOptions = [0, 10, 20, 30, 45, 60, 75] as const;
+const panelBlurOptions = [0, 4, 8, 12, 16, 24, 32, 40] as const;
 const fitOptions = [
   { value: 'cover', label: 'cover' },
   { value: 'contain', label: 'contain' },
@@ -80,7 +80,7 @@ export const menu = async ({
       submenu: [
         {
           label: t('plugins.video-background.menu.panels.side.dim.label'),
-          submenu: extraDimOptions.map((percent) => ({
+          submenu: panelDimOptions.map((percent) => ({
             label: t(
               'plugins.video-background.menu.panels.side.dim.submenu.percent',
               { percent },
@@ -94,7 +94,7 @@ export const menu = async ({
         },
         {
           label: t('plugins.video-background.menu.panels.side.blur.label'),
-          submenu: extraBlurOptions.map((pixels) => ({
+          submenu: panelBlurOptions.map((pixels) => ({
             label: t(
               'plugins.video-background.menu.panels.side.blur.submenu.pixels',
               { pixels },
@@ -113,7 +113,7 @@ export const menu = async ({
       submenu: [
         {
           label: t('plugins.video-background.menu.panels.top.dim.label'),
-          submenu: extraDimOptions.map((percent) => ({
+          submenu: panelDimOptions.map((percent) => ({
             label: t(
               'plugins.video-background.menu.panels.top.dim.submenu.percent',
               { percent },
@@ -127,7 +127,7 @@ export const menu = async ({
         },
         {
           label: t('plugins.video-background.menu.panels.top.blur.label'),
-          submenu: extraBlurOptions.map((pixels) => ({
+          submenu: panelBlurOptions.map((pixels) => ({
             label: t(
               'plugins.video-background.menu.panels.top.blur.submenu.pixels',
               { pixels },
@@ -146,7 +146,7 @@ export const menu = async ({
       submenu: [
         {
           label: t('plugins.video-background.menu.panels.bottom.dim.label'),
-          submenu: extraDimOptions.map((percent) => ({
+          submenu: panelDimOptions.map((percent) => ({
             label: t(
               'plugins.video-background.menu.panels.bottom.dim.submenu.percent',
               { percent },
@@ -160,7 +160,7 @@ export const menu = async ({
         },
         {
           label: t('plugins.video-background.menu.panels.bottom.blur.label'),
-          submenu: extraBlurOptions.map((pixels) => ({
+          submenu: panelBlurOptions.map((pixels) => ({
             label: t(
               'plugins.video-background.menu.panels.bottom.blur.submenu.pixels',
               { pixels },
