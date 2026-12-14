@@ -321,7 +321,8 @@ export class PlayerModesRenderer {
     const button = document.createElement('button');
     button.type = 'button';
     button.id = kind === 'clean' ? CLEAN_BUTTON_ID : KARAOKE_BUTTON_ID;
-    button.className = `ytmd-player-modes-toggle style-scope ytmusic-player-bar`;
+    button.className =
+      'ytmd-player-modes-toggle style-scope ytmusic-player-bar';
     button.setAttribute('aria-pressed', 'false');
     button.innerHTML = iconMarkup(kind === 'clean' ? CLEAN_ICON : KARAOKE_ICON);
 

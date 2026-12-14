@@ -17,7 +17,7 @@ export default createPlugin<
   description: () => t('plugins.player-modes.description'),
   restartNeeded: false,
   config: {
-    enabled: false,
+    enabled: true,
     cleanMode: false,
     karaokeMode: false,
     cleanHidesTitleBar: true,
