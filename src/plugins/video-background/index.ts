@@ -39,17 +39,28 @@ export default createPlugin<
         return;
       }
 
+      const applyTitleBar = () => {
+        try {
+          window.setTitleBarOverlay({
+            color: '#0f0f0f',
+            symbolColor: '#ffffff',
+            height: Math.floor(32 * window.webContents.getZoomFactor()),
+          });
+        } catch (error) {
+          console.warn('[video-background] cannot theme the title bar', error);
+        }
+      };
+
       try {
         const { nativeTheme } = await import('electron');
         nativeTheme.themeSource = 'dark';
-        window.setTitleBarOverlay({
-          color: '#0f0f0f',
-          symbolColor: '#ffffff',
-          height: 32,
-        });
       } catch (error) {
-        console.warn('[video-background] cannot theme the title bar', error);
+        console.warn('[video-background] cannot set the native theme', error);
       }
+
+      applyTitleBar();
+      // The app resets the overlay colour on every dom-ready.
+      window.webContents.on('dom-ready', applyTitleBar);
     },
   },
 });
