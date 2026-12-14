@@ -1,0 +1,231 @@
+/* Player bar toggles. The host icon button already paints the icon with
+   currentcolor, so only the state colour differs from native buttons. */
+#ytmd-player-modes-clean-toggle,
+#ytmd-player-modes-karaoke-toggle {
+  color: var(--yt-spec-text-secondary);
+}
+
+#ytmd-player-modes-clean-toggle[aria-pressed='true'],
+#ytmd-player-modes-karaoke-toggle[aria-pressed='true'] {
+  color: var(--yt-spec-text-primary);
+}
+
+#ytmd-player-modes-clean-toggle:focus-visible,
+#ytmd-player-modes-karaoke-toggle:focus-visible {
+  outline: 2px solid var(--yt-spec-call-to-action, #3ea6ff);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+
+/* Floating way out of clean mode; the player bar controls are hidden there. */
+#ytmd-player-modes-exit {
+  position: fixed;
+  top: calc(var(--menu-bar-height, 0px) + 10px);
+  right: 12px;
+  z-index: 10000001;
+
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 6px 9px;
+
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 999px;
+  /* Opaque enough to stay readable over a bright video frame. */
+  background-color: rgb(20 20 20 / 92%);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+html.ytmd-player-modes-clean #ytmd-player-modes-exit {
+  display: inline-flex;
+}
+
+#ytmd-player-modes-exit:hover {
+  background-color: rgb(48 48 48 / 96%);
+}
+
+#ytmd-player-modes-exit:focus-visible {
+  outline: 2px solid var(--yt-spec-call-to-action, #3ea6ff);
+  outline-offset: 2px;
+}
+
+#ytmd-player-modes-exit svg {
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: currentcolor;
+}
+
+/* Clean mode: remove the top chrome and the space it used to occupy. */
+html.ytmd-player-modes-clean {
+  --ytmusic-nav-bar-height: 0px;
+  --ytmusic-nav-bar-offset: 0px;
+  --ytmusic-player-bar-height: 34px;
+}
+
+html.ytmd-player-modes-clean ytmusic-app-layout {
+  --ytmusic-nav-bar-height: 0px;
+  --ytmusic-player-bar-height: 34px;
+}
+
+html.ytmd-player-modes-clean ytmusic-nav-bar,
+html.ytmd-player-modes-clean #nav-bar-background,
+html.ytmd-player-modes-clean #nav-bar-divider {
+  display: none !important;
+}
+
+/* The in-app-menu title bar is a fixed DOM element, so hiding it means
+   reclaiming its reserved height as well. */
+html.ytmd-player-modes-hide-title-bar {
+  --menu-bar-height: 0px;
+}
+
+html.ytmd-player-modes-hide-title-bar #ytmd-title-bar-main-panel {
+  display: none !important;
+}
+
+html.ytmd-player-modes-clean ytmusic-app-layout > #content {
+  padding-bottom: 34px !important;
+  margin-bottom: 0 !important;
+}
+
+html.ytmd-player-modes-clean
+  ytmusic-app[is-bauhaus-sidenav-enabled]
+  #guide-spacer.ytmusic-app,
+html.ytmd-player-modes-clean
+  ytmusic-app[is-bauhaus-sidenav-enabled]
+  #mini-guide-spacer.ytmusic-app,
+html.ytmd-player-modes-clean #guide-spacer.ytmusic-app,
+html.ytmd-player-modes-clean #mini-guide-spacer.ytmusic-app {
+  margin-top: 0 !important;
+}
+
+html.ytmd-player-modes-clean ytmusic-guide-renderer {
+  height: calc(100vh - var(--menu-bar-height, 0px)) !important;
+}
+
+/* The track page loses both nav offsets, so it grows down to the thin bar. */
+html.ytmd-player-modes-clean ytmusic-app-layout > [slot='player-page'],
+html.ytmd-player-modes-clean ytmusic-app-layout > #player-page {
+  margin-top: 0 !important;
+  height: calc(100vh - var(--menu-bar-height, 0px) - 34px) !important;
+}
+
+/* A kept title bar still owns its strip above the page. */
+html.ytmd-player-modes-clean:not(.ytmd-player-modes-hide-title-bar)
+  ytmusic-app-layout
+  > [slot='player-page'],
+html.ytmd-player-modes-clean:not(.ytmd-player-modes-hide-title-bar)
+  ytmusic-app-layout
+  > #player-page {
+  margin-top: var(--menu-bar-height, 32px) !important;
+}
+
+/* Only the seek slider survives in the player bar. */
+html.ytmd-player-modes-clean #player-bar-background {
+  display: none !important;
+}
+
+html.ytmd-player-modes-clean body ytmusic-player-bar {
+  position: fixed !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+
+  display: block !important;
+  width: 100% !important;
+  height: 34px !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+
+  background: transparent !important;
+  z-index: 2000;
+}
+
+html.ytmd-player-modes-clean ytmusic-player-bar > :not(#progress-bar) {
+  display: none !important;
+}
+
+html.ytmd-player-modes-clean ytmusic-player-bar > #progress-bar {
+  position: absolute !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+
+  display: block !important;
+  width: 100% !important;
+  height: 34px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+
+  /* YTM shifts the slider up over the regular 72px bar. */
+  top: auto !important;
+  transform: none !important;
+  z-index: 1;
+}
+
+html.ytmd-player-modes-clean
+  ytmusic-player-bar
+  > #progress-bar
+  #sliderContainer {
+  margin: 0 !important;
+}
+
+/* Karaoke mode: drop the cover/video panel and let the lyrics take the page. */
+html.ytmd-player-modes-karaoke ytmusic-player-page #main-panel,
+html.ytmd-player-modes-karaoke #player-page #main-panel {
+  display: none !important;
+}
+
+html.ytmd-player-modes-karaoke ytmusic-player-page #side-panel,
+html.ytmd-player-modes-karaoke #player-page #side-panel {
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+}
+
+html.ytmd-player-modes-karaoke ytmusic-player-page#player-page {
+  --ytmusic-player-page-horizontal-padding: 0px;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+/* The synced-lyrics plugin renders #synced-lyrics-container itself. When it is
+   not active these selectors simply match nothing. */
+html.ytmd-player-modes-karaoke #synced-lyrics-container .synced-line,
+html.ytmd-player-modes-karaoke
+  #synced-lyrics-container
+  .synced-line
+  .description,
+html.ytmd-player-modes-karaoke
+  #synced-lyrics-container
+  .synced-line
+  .text-lyrics {
+  width: 100% !important;
+  margin-right: 0 !important;
+  margin-left: 0 !important;
+}
+
+html.ytmd-player-modes-karaoke #synced-lyrics-container .text-lyrics {
+  padding-left: 0 !important;
+  font-size: clamp(3.4rem, 4vmax, 6rem) !important;
+  text-align: center !important;
+}
+
+html.ytmd-player-modes-karaoke
+  #synced-lyrics-container
+  .synced-line
+  .description {
+  text-align: center !important;
+}
+
+html.ytmd-player-modes-karaoke #synced-lyrics-container .romaji {
+  text-align: center !important;
+}
