@@ -876,10 +876,10 @@
           }
         },
         "source": {
-          "label": "Pulse source",
+          "label": "Pulse mode",
           "submenu": {
-            "audio": "Bass",
-            "bpm": "Beat (BPM)"
+            "audio": "Sound-reactive (live)",
+            "bpm": "BPM grid (pre-analyzed)"
           }
         },
         "lyrics-pulse": "Pulse the current lyrics line"
