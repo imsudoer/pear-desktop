@@ -1,11 +1,19 @@
 import { waitForElement } from '@/utils/wait-for-element';
 
+import {
+  analyseTempo,
+  TEMPO_SAMPLE_RATE,
+  TEMPO_WINDOW_SECONDS,
+  type TempoEstimate,
+} from './tempo';
+
 import type { SoundReactiveConfig } from './types';
 import type { RendererContext } from '@/types/contexts';
 
 const CANVAS_ID = 'sound-reactive-progress';
 const PULSE_ID = 'sound-reactive-pulse';
 const BAR_SELECTOR = '#progress-bar';
+const TRACK_SELECTOR = '#sliderContainer';
 const VIDEO_LAYER_SELECTOR = '#ytmd-video-background';
 
 // Everything below this is felt as the beat; the rest of the mix is melody
@@ -13,14 +21,44 @@ const BASS_MAX_HZ = 150;
 const ATTACK_MS = 40;
 const RELEASE_MS = 180;
 const COLOR = '255, 44, 70';
-const SAMPLE_RATE = 60;
-const HISTORY_SIZE = 600;
-const TEMPO_INTERVAL_MS = 900;
+
+const ENVELOPE_CAPACITY = 2560;
+const ENVELOPE_MIN_STEP = 0.004;
+const TEMPO_RETRY_MS = 2500;
+const FLASH_ATTACK_MS = 18;
+const FLASH_DECAY_MS = 40;
+const FLASH_VISIBLE_MS = 150;
+const FLASH_TAIL = Math.exp(
+  -(FLASH_VISIBLE_MS - FLASH_ATTACK_MS) / FLASH_DECAY_MS,
+);
 
 type ValueElement = HTMLElement & {
   value?: string | number;
   max?: string | number;
 };
+
+type PlayerElement = HTMLElement & {
+  getVideoData?: () => {
+    video_id?: string;
+    title?: string;
+    author?: string;
+  };
+};
+
+type TempoState = TempoEstimate & {
+  windowStart: number;
+  windowEnd: number;
+  estimatedAt: number;
+};
+
+type FlashEvent = {
+  beat: number;
+  gridTime: number;
+  at: number;
+  mediaTime: number;
+};
+
+type TempoStatus = 'idle' | 'collecting' | 'unsure' | 'ready';
 
 let config: SoundReactiveConfig = {
   enabled: true,
@@ -41,6 +79,7 @@ let drawing: CanvasRenderingContext2D | null = null;
 let bar: ValueElement | undefined;
 let pulse: HTMLDivElement | undefined;
 let video: HTMLVideoElement | undefined;
+let boundVideo: HTMLVideoElement | undefined;
 let observer: ResizeObserver | undefined;
 let valueObserver: MutationObserver | undefined;
 let motionQuery: MediaQueryList | undefined;
@@ -50,107 +89,134 @@ let bass = 0;
 let lastFrameAt = 0;
 let cssWidth = 0;
 let cssHeight = 0;
+let canvasLeft = 0;
+let lastWaveHeadX = 0;
 let reducedMotion = false;
 let listening = false;
 let audioEvents = 0;
-let bpm = 0;
-let confident = false;
-let beat = 0;
-let bpmDebug = '';
 let lastTarget = 0;
-let lastTempoAt = 0;
-let lastBeatAt = 0;
-let historyPos = 0;
-let historyCount = 0;
-const history = new Float32Array(HISTORY_SIZE);
 let lyricsRoot: HTMLElement | undefined;
 
-const analyseTempo = () => {
-  const count = Math.min(historyCount, HISTORY_SIZE);
-  if (count < 180) {
-    confident = false;
-    return;
-  }
+let tempo: TempoState | undefined;
+let tempoStatus: TempoStatus = 'idle';
+let tempoAttempts = 0;
+let tempoDebug = '';
+let lastAttemptAt = 0;
+let lastTempoMedia = 0;
+let beat = 0;
+let beatIndex = -1;
+let sinceBeatMs = 0;
+let nextBeatMs = 0;
+let flashCount = 0;
+let lastLoggedBeat = Number.NaN;
+let flashes: FlashEvent[] = [];
+let trackKey = '';
 
-  const samples = new Float32Array(count);
-  for (let index = 0; index < count; index += 1) {
-    samples[index] =
-      history[(historyPos - count + index + HISTORY_SIZE) % HISTORY_SIZE];
-  }
+const envelopeTimes = new Float64Array(ENVELOPE_CAPACITY);
+const envelopeLevels = new Float32Array(ENVELOPE_CAPACITY);
+let envelopeHead = 0;
+let envelopeCount = 0;
 
-  let mean = 0;
-  for (const value of samples) mean += value;
-  mean /= count;
-  let energy = 0;
-  for (let index = 0; index < count; index += 1) {
-    samples[index] -= mean;
-    energy += samples[index] * samples[index];
-  }
-  energy /= count;
-
-  // 70..170 BPM covers most music; outside it the correlation tends to pick
-  // the eighth notes (double tempo) or every second beat (half tempo)
-  const minLag = Math.round((60 / 170) * SAMPLE_RATE);
-  const maxLag = Math.round((60 / 70) * SAMPLE_RATE);
-  const scores = new Float32Array(maxLag + 1);
-  let bestScore = 0;
-  for (let candidate = minLag; candidate <= maxLag; candidate += 1) {
-    let sum = 0;
-    for (let index = 0; index + candidate < count; index += 1) {
-      sum += samples[index] * samples[index + candidate];
-    }
-    const score = sum / (count - candidate);
-    scores[candidate] = score;
-    if (score > bestScore) bestScore = score;
-  }
-
-  // Several periods fit most tracks (beat, off-beat, bar). Take the one
-  // nearest a typical listening tempo instead of the loudest correlation
-  let lag = 0;
-  let chosenBpm = 0;
-  let chosenDistance = Infinity;
-  for (let candidate = minLag; candidate <= maxLag; candidate += 1) {
-    if (scores[candidate] < bestScore * 0.8) continue;
-    const candidateBpm = (60 / candidate) * SAMPLE_RATE;
-    const distance = Math.abs(candidateBpm - 110);
-    if (distance < chosenDistance) {
-      chosenDistance = distance;
-      lag = candidate;
-      chosenBpm = candidateBpm;
-    }
-  }
-  bestScore = scores[lag];
-
-  const confidence = energy > 0 ? bestScore / energy : 0;
-  bpmDebug = `lag ${lag} conf ${confidence.toFixed(2)}`;
-  confident = lag > 0 && confidence > 0.3;
-  if (confident) {
-    bpm = Math.round(chosenBpm);
-    lastBeatAt = performance.now();
-  }
-};
+// Playback clock: follows the media clock, extrapolates between frames and
+// slowly corrects, so flash boundaries are not quantised to frame time
+let clockMedia = 0;
+let clockAt = 0;
+let clockRate = 0;
+let lastObservedTime = -1;
+let lastObservedAt = 0;
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
-const isAnimated = () => config.enabled && !reducedMotion;
+const trackElement = () =>
+  bar?.querySelector(TRACK_SELECTOR) ?? bar ?? undefined;
 
-// The pulse follows either the raw bass or the beat grid detected from it;
-// the grid keeps a steady rhythm through quiet passages
+const resetEnvelope = () => {
+  envelopeHead = 0;
+  envelopeCount = 0;
+  lastTempoMedia = 0;
+};
+
+const resetClock = () => {
+  clockRate = 0;
+  clockMedia = video?.currentTime ?? 0;
+  clockAt = 0;
+  lastObservedTime = -1;
+  lastObservedAt = 0;
+};
+
+const resetTempo = () => {
+  tempo = undefined;
+  tempoStatus = 'idle';
+  tempoAttempts = 0;
+  tempoDebug = '';
+  lastAttemptAt = 0;
+  lastTempoMedia = 0;
+  beat = 0;
+  beatIndex = -1;
+  sinceBeatMs = 0;
+  nextBeatMs = 0;
+  flashCount = 0;
+  flashes = [];
+  lastLoggedBeat = Number.NaN;
+};
+
+const noteTrack = (key: string) => {
+  if (!key) return;
+  if (!trackKey) {
+    trackKey = key;
+    return;
+  }
+  if (key === trackKey) return;
+  trackKey = key;
+  resetTempo();
+  resetEnvelope();
+  resetClock();
+  updateLyrics(0);
+  updatePulse();
+  if (config.source === 'bpm' && video && !video.paused) {
+    tempoStatus = 'collecting';
+  }
+};
+
+const currentTrackKey = () => {
+  const player = document.querySelector<PlayerElement>('#movie_player');
+  const data = player?.getVideoData?.();
+  if (!data) return '';
+  return data.video_id || `${data.title ?? ''}|${data.author ?? ''}`;
+};
+
+const flashShape = (milliseconds: number) => {
+  if (milliseconds < 0 || milliseconds >= FLASH_VISIBLE_MS) return 0;
+  if (milliseconds < FLASH_ATTACK_MS) {
+    const ramp = 0.85 * (milliseconds / FLASH_ATTACK_MS);
+    return 0.15 + ramp;
+  }
+  const raw = Math.exp(-(milliseconds - FLASH_ATTACK_MS) / FLASH_DECAY_MS);
+  return Math.max(0, (raw - FLASH_TAIL) / (1 - FLASH_TAIL));
+};
+
+// The pulse follows the live bass only in audio mode; in bpm mode it follows
+// the grid and stays silent until the excerpt gives a confident tempo
 const pulseLevel = () => {
   if (!config.enabled) return 0;
-  if (config.source === 'bpm' && confident) return beat;
+  if (config.source === 'bpm') return tempo ? beat : 0;
   return bass;
 };
 
 const syncCanvas = () => {
   if (!canvas || !bar) return;
-  const rect = bar.getBoundingClientRect();
+  const track = trackElement();
+  if (!track) return;
+  const trackRect = track.getBoundingClientRect();
+  const barRect = bar.getBoundingClientRect();
+  if (trackRect.width <= 0 || barRect.height <= 0) return;
   const ratio = window.devicePixelRatio || 1;
-  cssWidth = Math.max(1, rect.width);
-  cssHeight = Math.max(1, rect.height);
-  canvas.style.left = `${rect.left}px`;
-  canvas.style.top = `${rect.top}px`;
+  canvasLeft = trackRect.left;
+  cssWidth = Math.max(1, trackRect.width);
+  cssHeight = Math.max(1, barRect.height);
+  canvas.style.left = `${canvasLeft}px`;
+  canvas.style.top = `${barRect.top}px`;
   canvas.style.width = `${cssWidth}px`;
   canvas.style.height = `${cssHeight}px`;
   canvas.width = Math.round(cssWidth * ratio);
@@ -165,8 +231,10 @@ const drawBar = (
 ) => {
   const intensity = clamp(config.intensity, 0.5, 2);
   const level = pulseLevel();
-  const pulseAmplitude = level * 9;
-  const amplitude = (1.5 + pulseAmplitude) * intensity;
+  // Live bass scales the progress-bar waveform amplitude; beat timing and glow
+  // still follow the active pulse source (grid in bpm mode, bass in audio mode)
+  const bassLift = bass * 9;
+  const amplitude = (1.5 + bassLift) * intensity;
   context.save();
   context.beginPath();
   if (analyser && waveform && config.style !== 'pulse') {
@@ -211,10 +279,32 @@ const drawBar = (
 
 const draw = () => {
   if (!drawing || !canvas || !bar) return;
+  const track = trackElement();
+  if (track) {
+    const trackRect = track.getBoundingClientRect();
+    if (
+      trackRect.width > 0 &&
+      (Math.abs(trackRect.left - canvasLeft) > 0.5 ||
+        Math.abs(trackRect.width - cssWidth) > 0.5)
+    ) {
+      syncCanvas();
+    }
+  }
   drawing.clearRect(0, 0, cssWidth, cssHeight);
-  const value = Number(bar.value ?? 0);
-  const max = Number(bar.max ?? 0) || 1;
-  const played = clamp(value / max, 0, 1) * cssWidth;
+  const knob = bar.querySelector<HTMLElement>('#sliderKnob');
+  const knobRect = knob?.getBoundingClientRect();
+  let played: number;
+  if (knobRect && knobRect.width > 0) {
+    // Align directly to the knob centre so the wave head stays locked to the
+    // handle even during drags or layout shifts
+    const knobHalf = knobRect.width / 2;
+    played = clamp(knobRect.left + knobHalf - canvasLeft, 0, cssWidth);
+  } else {
+    const value = Number(bar.value ?? 0);
+    const max = Number(bar.max ?? 0) || 1;
+    played = clamp(value / max, 0, 1) * cssWidth;
+  }
+  lastWaveHeadX = canvasLeft + played;
   if (played <= 0) return;
   drawBar(drawing, played, cssHeight / 2);
 };
@@ -230,31 +320,6 @@ const updatePulse = () => {
   pulse.style.opacity = level.toFixed(3);
 };
 
-// Beat tracking from bass onsets: the median gap between them gives the tempo,
-// and the deviation decides whether that tempo can be trusted
-const trackBeat = (now: number, elapsed: number, target: number) => {
-  lastTarget = target;
-  history[historyPos] = target;
-  historyPos = (historyPos + 1) % HISTORY_SIZE;
-  historyCount = Math.min(HISTORY_SIZE, historyCount + 1);
-
-  // Autocorrelation over the last seconds: syncopation breaks interval
-  // counting, but the beat still repeats at one period
-  if (now - lastTempoAt > TEMPO_INTERVAL_MS) {
-    lastTempoAt = now;
-    analyseTempo();
-  }
-
-  const beatMs = bpm > 0 ? 60000 / bpm : 0;
-  if (confident && beatMs > 0) {
-    while (now - lastBeatAt >= beatMs) lastBeatAt += beatMs;
-    const beatTarget = Math.exp(-((now - lastBeatAt) / 160));
-    beat += (beatTarget - beat) * (1 - Math.exp(-elapsed / 25));
-  } else {
-    beat += (bass - beat) * (1 - Math.exp(-elapsed / 30));
-  }
-  if (!Number.isFinite(beat)) beat = 0;
-};
 // The active lyrics line takes the same beat through one CSS variable
 const updateLyrics = (level: number) => {
   if (!config.lyricsPulse) {
@@ -285,13 +350,194 @@ const readBass = (elapsed: number) => {
   return target;
 };
 
+const pushEnvelope = (mediaTime: number, level: number) => {
+  if (!Number.isFinite(mediaTime) || mediaTime <= 0) return;
+  if (envelopeCount > 0) {
+    if (mediaTime < lastTempoMedia - 0.1) {
+      resetEnvelope();
+    } else if (mediaTime - lastTempoMedia < ENVELOPE_MIN_STEP) {
+      return;
+    }
+  }
+  envelopeTimes[envelopeHead] = mediaTime;
+  envelopeLevels[envelopeHead] = level;
+  envelopeHead = (envelopeHead + 1) % ENVELOPE_CAPACITY;
+  envelopeCount = Math.min(ENVELOPE_CAPACITY, envelopeCount + 1);
+  lastTempoMedia = mediaTime;
+};
+
+const buildTempoWindow = () => {
+  if (envelopeCount < 10) return null;
+  const times: number[] = [];
+  const levels: number[] = [];
+  for (let index = 0; index < envelopeCount; index += 1) {
+    const slot =
+      (envelopeHead - envelopeCount + index + ENVELOPE_CAPACITY) %
+      ENVELOPE_CAPACITY;
+    times.push(envelopeTimes[slot]);
+    levels.push(envelopeLevels[slot]);
+  }
+  const end = times[times.length - 1];
+  const start = end - TEMPO_WINDOW_SECONDS;
+  if (times[0] > start + 0.05) return null;
+
+  const length = Math.round(TEMPO_WINDOW_SECONDS * TEMPO_SAMPLE_RATE) + 1;
+  const values = new Float32Array(length);
+  let cursor = 0;
+  for (let index = 0; index < length; index += 1) {
+    const offset = index / TEMPO_SAMPLE_RATE;
+    const time = start + offset;
+    while (cursor + 1 < times.length && times[cursor + 1] < time) {
+      cursor += 1;
+    }
+    if (cursor + 1 >= times.length) return null;
+    const span = times[cursor + 1] - times[cursor];
+    if (span > 0.25) return null;
+    if (span <= 0) {
+      values[index] = levels[cursor];
+      continue;
+    }
+    const fraction = clamp((time - times[cursor]) / span, 0, 1);
+    const lowPart = levels[cursor] * (1 - fraction);
+    const highPart = levels[cursor + 1] * fraction;
+    values[index] = lowPart + highPart;
+  }
+  return { values, start, end };
+};
+
+const oldestEnvelopeTime = () =>
+  envelopeCount > 0
+    ? envelopeTimes[
+        (envelopeHead - envelopeCount + ENVELOPE_CAPACITY) % ENVELOPE_CAPACITY
+      ]
+    : 0;
+
+const maybeEstimateTempo = (now: number) => {
+  if (config.source !== 'bpm' || tempo || !started) return;
+  if (envelopeCount < 10) {
+    tempoStatus = 'collecting';
+    return;
+  }
+  if (now - lastAttemptAt < TEMPO_RETRY_MS && tempoAttempts > 0) return;
+  if (lastTempoMedia - oldestEnvelopeTime() < TEMPO_WINDOW_SECONDS) {
+    tempoStatus = 'collecting';
+    return;
+  }
+  const window = buildTempoWindow();
+  if (!window) {
+    tempoStatus = 'collecting';
+    return;
+  }
+  lastAttemptAt = now;
+  tempoAttempts += 1;
+  const analysis = analyseTempo(window.values, window.start, TEMPO_SAMPLE_RATE);
+  tempoDebug = analysis.debug;
+  if (!analysis.estimate) {
+    tempoStatus = 'unsure';
+    return;
+  }
+  tempo = {
+    ...analysis.estimate,
+    windowStart: window.start,
+    windowEnd: window.end,
+    estimatedAt: now,
+  };
+  tempoStatus = 'ready';
+  lastLoggedBeat = Number.NaN;
+};
+
+const updateClock = (now: number) => {
+  if (!video) return { media: 0, observed: 0, playing: false };
+  const observed = video.currentTime;
+  if (observed !== lastObservedTime) {
+    lastObservedTime = observed;
+    lastObservedAt = now;
+  }
+  const playing =
+    !video.paused &&
+    !video.seeking &&
+    !video.ended &&
+    video.readyState >= 2 &&
+    !document.hidden;
+  if (!playing || now - lastObservedAt > 400) {
+    clockMedia = observed;
+    clockAt = now;
+    clockRate = 0;
+    return { media: observed, observed, playing: false };
+  }
+  const rate = video.playbackRate || 1;
+  if (clockRate !== rate) {
+    clockMedia = observed;
+    clockAt = now;
+    clockRate = rate;
+  }
+  const dt = clamp(now - clockAt, 0, 100);
+  const deltaSeconds = (dt / 1000) * rate;
+  const predicted = clockMedia + deltaSeconds;
+  const error = observed - predicted;
+  if (Math.abs(error) > 0.12) {
+    clockMedia = observed;
+    clockAt = now;
+    return { media: observed, observed, playing };
+  }
+  const alpha = 1 - Math.exp(-dt / 150);
+  const correction = error * alpha;
+  clockMedia = predicted + correction;
+  clockAt = now;
+  return { media: clockMedia, observed, playing };
+};
+
+const gridLevel = (mediaTime: number, now: number) => {
+  if (!tempo) {
+    beatIndex = -1;
+    sinceBeatMs = 0;
+    nextBeatMs = 0;
+    return 0;
+  }
+  const raw = (mediaTime - tempo.phase) / tempo.period;
+  const index = Math.floor(raw);
+  const since = (raw - index) * tempo.period;
+  beatIndex = index;
+  sinceBeatMs = since * 1000;
+  nextBeatMs = (tempo.period - since) * 1000;
+  const level = flashShape(since * 1000);
+  if (level > 0.02 && index !== lastLoggedBeat) {
+    lastLoggedBeat = index;
+    flashCount += 1;
+    const beatOffset = index * tempo.period;
+    flashes.push({
+      beat: index,
+      gridTime: tempo.phase + beatOffset,
+      at: now,
+      mediaTime,
+    });
+    if (flashes.length > 600) flashes.splice(0, flashes.length - 600);
+  }
+  return level;
+};
+
 const tick = (now: number) => {
   const elapsed = lastFrameAt === 0 ? 16 : Math.min(64, now - lastFrameAt);
   lastFrameAt = now;
   if (!analyser) attachAudio();
   if (!bar?.isConnected) ensureCanvas().catch(() => {});
+  if (!boundVideo || !boundVideo.isConnected) bindVideo();
+
   const target = readBass(elapsed);
-  trackBeat(now, elapsed, target);
+  lastTarget = target;
+  const time = updateClock(now);
+  if (time.playing) {
+    if (config.source === 'bpm' && !tempo) {
+      const latency = bassAnalyser
+        ? bassAnalyser.fftSize / (2 * bassAnalyser.context.sampleRate)
+        : 0;
+      pushEnvelope(time.media - latency, target);
+      maybeEstimateTempo(now);
+    }
+    beat = config.source === 'bpm' ? gridLevel(time.media, now) : 0;
+  } else {
+    beat = 0;
+  }
   updateLyrics(pulseLevel());
   draw();
   updatePulse();
@@ -310,21 +556,20 @@ const stopLoop = () => {
   frame = undefined;
   bass = 0;
   beat = 0;
-  confident = false;
-  bpm = 0;
-  historyCount = 0;
-  historyPos = 0;
-  lastBeatAt = 0;
-  lastTempoAt = 0;
   updateLyrics(0);
   updatePulse();
 };
 
 const syncRunning = () => {
   if (!started) return;
-  video = document.querySelector<HTMLVideoElement>('video') ?? video;
+  bindVideo();
   if (!analyser) attachAudio();
-  const playing = !!video && !video.paused && !document.hidden;
+  const playing =
+    !!video &&
+    !video.paused &&
+    !video.seeking &&
+    !video.ended &&
+    !document.hidden;
   if (playing) {
     startLoop();
   } else {
@@ -352,11 +597,15 @@ const ensureCanvas = async () => {
   drawing = canvas.getContext('2d');
   observer = new ResizeObserver(syncCanvas);
   observer.observe(bar);
+  const track = trackElement();
+  if (track && track !== bar) observer.observe(track);
   window.addEventListener('resize', syncCanvas);
   valueObserver = new MutationObserver(() => {
-    if (!isAnimated()) draw();
+    if (frame === undefined) draw();
   });
-  valueObserver.observe(bar, { attributeFilter: ['value'] });
+  valueObserver.observe(bar, { attributeFilter: ['value', 'immediate-value'] });
+  const knob = bar.querySelector<HTMLElement>('#sliderKnob');
+  if (knob) valueObserver.observe(knob, { attributeFilter: ['style'] });
   syncCanvas();
 };
 
@@ -400,7 +649,7 @@ const attachAudio = () => {
   lowpass.frequency.value = BASS_MAX_HZ;
   lowpass.Q.value = 0.8;
   bassAnalyser = context.createAnalyser();
-  bassAnalyser.fftSize = 2048;
+  bassAnalyser.fftSize = 1024;
   bassAnalyser.smoothingTimeConstant = 0;
   floatBuffer = new Float32Array(bassAnalyser.fftSize);
   // A near-silent sink keeps the analysers in the graph; a zero gain is pruned
@@ -434,6 +683,80 @@ const listenForAudio = () => {
   document.addEventListener('peard:audio-can-play', onAudioCanPlay);
 };
 
+const onPlay = () => {
+  noteTrack(currentTrackKey());
+  resetClock();
+  resetEnvelope();
+  if (!tempo && config.source === 'bpm') tempoStatus = 'collecting';
+  syncRunning();
+};
+
+const onPause = () => {
+  resetClock();
+  resetEnvelope();
+  syncRunning();
+};
+
+const onSeeked = () => {
+  resetClock();
+  resetEnvelope();
+  lastLoggedBeat = Number.NaN;
+  syncRunning();
+};
+
+const onSeeking = () => {
+  beat = 0;
+  resetClock();
+  resetEnvelope();
+  updateLyrics(0);
+  updatePulse();
+};
+
+const onSrcChanged = () => {
+  noteTrack(currentTrackKey());
+};
+
+const onVideoDataChanged = (event: Event) => {
+  const data = (
+    event as CustomEvent<{
+      videoData?: { videoId?: string; title?: string; author?: string };
+    }>
+  ).detail?.videoData;
+  if (!data) return;
+  const key = data.videoId || `${data.title ?? ''}|${data.author ?? ''}`;
+  noteTrack(key);
+};
+
+const bindVideo = () => {
+  const current = document.querySelector<HTMLVideoElement>('video');
+  if (!current) return;
+  if (boundVideo === current) {
+    video = current;
+    return;
+  }
+  if (boundVideo) {
+    boundVideo.removeEventListener('play', onPlay);
+    boundVideo.removeEventListener('pause', onPause);
+    boundVideo.removeEventListener('seeked', onSeeked);
+    boundVideo.removeEventListener('seeking', onSeeking);
+    boundVideo.removeEventListener('emptied', syncRunning);
+    boundVideo.removeEventListener('loadedmetadata', onSrcChanged);
+    boundVideo.removeEventListener('peard:src-changed', onSrcChanged);
+  }
+  boundVideo = current;
+  video = current;
+  current.addEventListener('play', onPlay);
+  current.addEventListener('pause', onPause);
+  current.addEventListener('seeked', onSeeked);
+  current.addEventListener('seeking', onSeeking);
+  current.addEventListener('emptied', syncRunning);
+  current.addEventListener('loadedmetadata', onSrcChanged);
+  current.addEventListener('peard:src-changed', onSrcChanged);
+  resetClock();
+  resetEnvelope();
+  noteTrack(currentTrackKey());
+};
+
 const onMotionChange = () => {
   reducedMotion = motionQuery?.matches ?? false;
   if (reducedMotion) {
@@ -464,14 +787,12 @@ export default {
   async start(context: RendererContext<SoundReactiveConfig>) {
     config = await context.getConfig();
     started = true;
-    video = document.querySelector('video') ?? undefined;
     motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     reducedMotion = motionQuery.matches;
     motionQuery.addEventListener('change', onMotionChange);
     listenForAudio();
-    video?.addEventListener('play', syncRunning);
-    video?.addEventListener('pause', syncRunning);
-    video?.addEventListener('emptied', syncRunning);
+    bindVideo();
+    document.addEventListener('videodatachange', onVideoDataChanged);
     document.addEventListener('visibilitychange', syncRunning);
     await ensureCanvas();
     ensurePulse();
@@ -484,31 +805,54 @@ export default {
     stopLoop();
     listening = false;
     document.removeEventListener('peard:audio-can-play', onAudioCanPlay);
+    document.removeEventListener('videodatachange', onVideoDataChanged);
     document.removeEventListener('visibilitychange', syncRunning);
     motionQuery?.removeEventListener('change', onMotionChange);
     motionQuery = undefined;
-    video?.removeEventListener('play', syncRunning);
-    video?.removeEventListener('pause', syncRunning);
-    video?.removeEventListener('emptied', syncRunning);
+    if (boundVideo) {
+      boundVideo.removeEventListener('play', onPlay);
+      boundVideo.removeEventListener('pause', onPause);
+      boundVideo.removeEventListener('seeked', onSeeked);
+      boundVideo.removeEventListener('seeking', onSeeking);
+      boundVideo.removeEventListener('emptied', syncRunning);
+      boundVideo.removeEventListener('loadedmetadata', onSrcChanged);
+      boundVideo.removeEventListener('peard:src-changed', onSrcChanged);
+    }
+    boundVideo = undefined;
     video = undefined;
+    resetTempo();
+    resetEnvelope();
+    resetClock();
     detachAudio();
     removeElements();
   },
 
   onPlayerApiReady() {
     listenForAudio();
+    bindVideo();
     syncRunning();
   },
 
   onConfigChange(newConfig: SoundReactiveConfig) {
+    const previousSource = config.source;
     config = newConfig;
     if (!config.enabled) {
       stopLoop();
+      resetTempo();
       updateLyrics(0);
       removeElements();
       return;
     }
+    if (previousSource !== config.source) {
+      resetTempo();
+      resetEnvelope();
+      resetClock();
+      if (config.source === 'bpm' && video && !video.paused) {
+        tempoStatus = 'collecting';
+      }
+    }
     ensurePulse();
+    ensureCanvas().catch(() => {});
     syncCanvas();
     updateLyrics(config.lyricsPulse ? pulseLevel() : 0);
     draw();
@@ -526,15 +870,51 @@ if (window.electronIs?.dev?.()) {
     attached: Boolean(analyser),
     bass: Number(bass.toFixed(3)),
     beat: Number(beat.toFixed(3)),
-    bpm,
-    confident,
+    bpm: tempo ? Number(tempo.bpm.toFixed(2)) : 0,
+    periodMs: tempo ? Number((tempo.period * 1000).toFixed(2)) : 0,
+    phaseMs: tempo ? Number((tempo.phase * 1000).toFixed(1)) : 0,
+    confident: Boolean(tempo),
+    tempoStatus,
+    tempoAttempts,
+    tempoDebug,
+    tempo: tempo
+      ? {
+          bpm: Number(tempo.bpm.toFixed(3)),
+          periodMs: Number((tempo.period * 1000).toFixed(2)),
+          phaseMs: Number((tempo.phase * 1000).toFixed(1)),
+          confidence: Number(tempo.confidence.toFixed(3)),
+          beats: tempo.beats,
+          windowStartMs: Number((tempo.windowStart * 1000).toFixed(0)),
+          windowEndMs: Number((tempo.windowEnd * 1000).toFixed(0)),
+          estimatedAt: Number(tempo.estimatedAt.toFixed(0)),
+        }
+      : null,
+    collectionSeconds:
+      envelopeCount > 1
+        ? Number((lastTempoMedia - oldestEnvelopeTime()).toFixed(2))
+        : 0,
     source: config.source,
+    intensity: config.intensity,
+    pulse: Number(pulseLevel().toFixed(3)),
+    grid: {
+      beatIndex,
+      sinceBeatMs: Number(sinceBeatMs.toFixed(1)),
+      nextBeatMs: Number(nextBeatMs.toFixed(1)),
+    },
+    flashCount,
+    flashes: flashes.slice(-400),
+    canvasLeft: Number(canvasLeft.toFixed(2)),
+    waveHeadX: Number(lastWaveHeadX.toFixed(2)),
+    trackKey,
+    currentTime: video ? Number(video.currentTime.toFixed(3)) : -1,
+    paused: video?.paused ?? true,
+    seeking: video?.seeking ?? false,
+    readyState: video?.readyState ?? 0,
     contextState: analyser?.context.state,
     sampleRate: analyser?.context.sampleRate,
     binCount: analyser?.frequencyBinCount,
     peak: floatBuffer ? Math.max(...Array.from(floatBuffer)) : -1,
     wavePeak: waveform ? Math.max(...Array.from(waveform)) : -1,
-    bpmDebug,
     level: Number(lastTarget.toFixed(3)),
     muted: video?.muted,
     volume: video?.volume,
