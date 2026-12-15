@@ -19,13 +19,15 @@
   transform-origin: center;
   transform: scale(calc(1 + var(--ytmd-sound-reactive-beat, 0) * 0.025));
   filter: drop-shadow(
-    0 0 calc(var(--ytmd-sound-reactive-beat, 0) * 16px) rgb(255 44 70 / 40%)
+    0 0 calc(var(--ytmd-sound-reactive-beat, 0) * 16px)
+      rgb(255 44 70 / calc(var(--ytmd-sound-reactive-beat, 0) * 40%))
   );
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Motion is off, so the beat keeps working as a brightness pulse only. */
   #synced-lyrics-container .current .text-lyrics {
     transform: none;
-    filter: none;
+    filter: brightness(calc(1 + var(--ytmd-sound-reactive-beat, 0) * 0.25));
   }
 }

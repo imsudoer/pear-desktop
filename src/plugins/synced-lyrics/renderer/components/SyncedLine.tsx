@@ -15,12 +15,47 @@ import {
 interface SyncedLineProps {
   scroller: VirtualizerHandle;
   index: number;
+  /** Line index (the picker sits at 0 in the virtual list). */
+  activeIndex: number;
 
   line: LineLyrics;
   status: 'upcoming' | 'current' | 'previous';
 }
 
+const ENTER_LEAD_MS = 460;
+
+const useKaraokeState = (props: SyncedLineProps) => {
+  const distance = createMemo(() =>
+    props.activeIndex < 0 ? 0 : props.index - 1 - props.activeIndex,
+  );
+
+  const variables = createMemo(() => {
+    const current = distance();
+    const shift = Math.min(4, Math.abs(current)) * 6;
+    return {
+      '--ytmd-karaoke-distance': String(Math.abs(current)),
+      '--ytmd-karaoke-shift': `${current < 0 ? -shift : shift}px`,
+    };
+  });
+
+  const entering = createMemo(() => {
+    if (props.activeIndex < 0 || props.status !== 'upcoming') {
+      return false;
+    }
+    if (props.index - 1 !== props.activeIndex + 1) {
+      return false;
+    }
+
+    const remaining = props.line.timeInMs - currentTime();
+    return remaining > 0 && remaining <= ENTER_LEAD_MS;
+  });
+
+  return { variables, entering };
+};
+
 const EmptyLine = (props: SyncedLineProps) => {
+  const karaoke = useKaraokeState(props);
+
   const states = createMemo(() => {
     const defaultText = config()?.defaultTextString ?? '';
     return Array.isArray(defaultText) ? defaultText : [defaultText];
@@ -37,9 +72,11 @@ const EmptyLine = (props: SyncedLineProps) => {
   return (
     <div
       class={`synced-line ${props.status}`}
+      classList={{ 'ytmd-karaoke-entering': karaoke.entering() }}
       onClick={() => {
         _ytAPI?.seekTo((props.line.timeInMs + 10) / 1000);
       }}
+      style={karaoke.variables()}
     >
       <div class="description ytmusic-description-shelf-renderer" dir="auto">
         <yt-formatted-string
@@ -84,6 +121,8 @@ const EmptyLine = (props: SyncedLineProps) => {
 };
 
 export const SyncedLine = (props: SyncedLineProps) => {
+  const karaoke = useKaraokeState(props);
+
   const text = createMemo(() => {
     let line = props.line.text;
     const convertChineseText = config()?.convertChineseCharacter;
@@ -103,12 +142,44 @@ export const SyncedLine = (props: SyncedLineProps) => {
     });
   });
 
+  // Word times are only usable while the displayed word order still matches
+  // the LRC words; conversions can add or drop words.
+  const wordTimeline = createMemo(() => {
+    const words = props.line.words;
+    if (!words?.length) return null;
+    return text().split(' ').length === words.length ? words : null;
+  });
+
+  const hasLineFill = createMemo(
+    () =>
+      Number.isFinite(props.line.duration) &&
+      props.line.duration > 0 &&
+      wordTimeline() === null,
+  );
+
+  const progress = createMemo(() => {
+    if (!hasLineFill()) return 0;
+    if (props.status === 'previous') return 1;
+    if (props.status !== 'current') return 0;
+    const elapsed = currentTime() - props.line.timeInMs;
+    return Math.min(1, Math.max(0, elapsed / props.line.duration));
+  });
+
   return (
     <Show fallback={<EmptyLine {...props} />} when={text()}>
       <div
         class={`synced-line ${props.status}`}
+        classList={{
+          'ytmd-karaoke-entering': karaoke.entering(),
+          'ytmd-karaoke-fill': hasLineFill(),
+          'ytmd-karaoke-words': wordTimeline() !== null,
+        }}
         onClick={() => {
           _ytAPI?.seekTo((props.line.timeInMs + 10) / 1000);
+        }}
+        style={{
+          ...karaoke.variables(),
+          '--ytmd-karaoke-progress': progress().toFixed(3),
         }}
       >
         <div class="description ytmusic-description-shelf-renderer" dir="auto">
@@ -139,6 +210,13 @@ export const SyncedLine = (props: SyncedLineProps) => {
                 {(word, index) => {
                   return (
                     <span
+                      classList={{
+                        'ytmd-karaoke-word': wordTimeline() !== null,
+                        'ytmd-karaoke-sung':
+                          props.status === 'current' &&
+                          wordTimeline() !== null &&
+                          currentTime() >= wordTimeline()![index()].timeInMs,
+                      }}
                       style={{
                         'transition-delay': `${index() * 0.05}s`,
                         'animation-delay': `${index() * 0.05}s`,

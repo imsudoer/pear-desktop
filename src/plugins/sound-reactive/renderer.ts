@@ -285,21 +285,26 @@ const readBass = (elapsed: number) => {
   return target;
 };
 
+const shouldRunLoop = () =>
+  config.enabled && (!reducedMotion || config.lyricsPulse);
+
 const tick = (now: number) => {
   const elapsed = lastFrameAt === 0 ? 16 : Math.min(64, now - lastFrameAt);
   lastFrameAt = now;
   if (!analyser) attachAudio();
-  if (!bar?.isConnected) ensureCanvas().catch(() => {});
+  if (!reducedMotion && !bar?.isConnected) ensureCanvas().catch(() => {});
   const target = readBass(elapsed);
   trackBeat(now, elapsed, target);
   updateLyrics(pulseLevel());
-  draw();
-  updatePulse();
+  if (!reducedMotion) {
+    draw();
+    updatePulse();
+  }
   frame = requestAnimationFrame(tick);
 };
 
 const startLoop = () => {
-  if (frame !== undefined || reducedMotion) return;
+  if (frame !== undefined || !shouldRunLoop()) return;
   lastFrameAt = 0;
   frame = requestAnimationFrame(tick);
 };
@@ -325,7 +330,7 @@ const syncRunning = () => {
   video = document.querySelector<HTMLVideoElement>('video') ?? video;
   if (!analyser) attachAudio();
   const playing = !!video && !video.paused && !document.hidden;
-  if (playing) {
+  if (playing && shouldRunLoop()) {
     startLoop();
   } else {
     stopLoop();
@@ -437,11 +442,10 @@ const listenForAudio = () => {
 const onMotionChange = () => {
   reducedMotion = motionQuery?.matches ?? false;
   if (reducedMotion) {
-    stopLoop();
+    updatePulse();
     draw();
-  } else {
-    syncRunning();
   }
+  syncRunning();
 };
 
 const removeElements = () => {
