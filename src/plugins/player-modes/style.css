@@ -1,3 +1,11 @@
+/* YouTube Music copies the right controls width onto #left-controls as an inline
+   width, so the mode toggles widen both side columns and take twice their width
+   from the track info. Let the left column size to its content instead; the
+   title and artist then keep the remaining space at 4:3 viewports. */
+ytmusic-player-bar #left-controls {
+  width: auto !important;
+}
+
 /* Player bar toggles match the host yt-icon-button metrics: a plain <button>
    keeps UA background, border, padding and the SVG's intrinsic size otherwise. */
 #ytmd-player-modes-clean-toggle,

@@ -226,9 +226,15 @@ export class VideoBackgroundRenderer {
       return;
     }
 
-    // The volume button is the first child, so prepending puts this toggle
-    // immediately to its left.
-    rightControls.prepend(this.button);
+    // Keep the host volume button first: its slider opens to the left of it.
+    const volume = rightControls.querySelector<HTMLElement>(
+      'yt-icon-button.volume',
+    );
+    if (volume) {
+      volume.after(this.button);
+    } else {
+      rightControls.prepend(this.button);
+    }
     this.updateButton(this.hasVideoClip());
   }
 
