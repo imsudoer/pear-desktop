@@ -314,6 +314,7 @@ export const LyricsRenderer = () => {
               return (
                 <SyncedLine
                   {...props}
+                  activeIndex={statuses().length ? currentIndex() : -1}
                   index={idx()}
                   scroller={scroller()!}
                   status={statuses()[idx() - 1]}
