@@ -252,13 +252,17 @@ export class PlayerModesRenderer {
     const rightControls = document.querySelector<HTMLElement>(
       RIGHT_CONTROLS_SELECTOR,
     );
-    const anchor = this.findAnchor(rightControls);
-    if (!rightControls || !anchor) {
+    if (!rightControls) {
       return;
     }
 
     this.cleanButton ??= this.createModeButton('clean');
     this.karaokeButton ??= this.createModeButton('karaoke');
+
+    const volume = rightControls.querySelector<HTMLElement>(
+      VOLUME_BUTTON_SELECTOR,
+    );
+    const anchor = this.findAnchor(rightControls, volume);
 
     if (this.karaokeButton.nextElementSibling !== anchor) {
       rightControls.insertBefore(this.karaokeButton, anchor);
@@ -275,23 +279,29 @@ export class PlayerModesRenderer {
     );
   }
 
-  private findAnchor(rightControls: HTMLElement | null): HTMLElement | null {
-    if (!rightControls) {
-      return null;
+  private findAnchor(
+    rightControls: HTMLElement,
+    volume: HTMLElement | null,
+  ): HTMLElement | null {
+    // The volume button has to stay first: the host slider opens to its left.
+    if (volume) {
+      let sibling = volume.nextElementSibling;
+      while (
+        sibling !== null &&
+        (sibling === this.cleanButton || sibling === this.karaokeButton)
+      ) {
+        sibling = sibling.nextElementSibling;
+      }
+      if (sibling instanceof HTMLElement) {
+        return sibling;
+      }
     }
 
-    const videoToggle = document.querySelector<HTMLElement>(
+    const videoToggle = rightControls.querySelector<HTMLElement>(
       `#${VIDEO_BACKGROUND_TOGGLE_ID}`,
     );
-    if (videoToggle && rightControls.contains(videoToggle)) {
+    if (videoToggle) {
       return videoToggle;
-    }
-
-    const volume = rightControls.querySelector<HTMLElement>(
-      VOLUME_BUTTON_SELECTOR,
-    );
-    if (volume) {
-      return volume;
     }
 
     const firstChild = rightControls.firstElementChild;
