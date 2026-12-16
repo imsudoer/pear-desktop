@@ -184,64 +184,88 @@ export const analyseTempo = (
     return beats >= 4 ? { score: total / beats, beats } : { score: -1, beats };
   };
 
-  let bestOffset = 0;
-  let bestPhaseScore = -1;
-  let bestBeats = 0;
-  const coarseStep = period / 400;
-  for (let offset = 0; offset < period; offset += coarseStep) {
-    const result = scoreGrid(offset, period);
-    if (result.score > bestPhaseScore) {
-      bestPhaseScore = result.score;
-      bestOffset = offset;
-      bestBeats = result.beats;
+  const fitGrid = (basePeriod: number) => {
+    let offset = 0;
+    let score = -1;
+    let beats = 0;
+    let fitted = basePeriod;
+    const coarseStep = basePeriod / 400;
+    for (let start = 0; start < basePeriod; start += coarseStep) {
+      const result = scoreGrid(start, basePeriod);
+      if (result.score > score) {
+        score = result.score;
+        offset = start;
+        beats = result.beats;
+      }
     }
-  }
-  const fineStart = bestOffset - coarseStep;
-  const fineEnd = bestOffset + coarseStep;
-  const fineStep = period / 4000;
-  for (let offset = fineStart; offset <= fineEnd; offset += fineStep) {
-    const result = scoreGrid(offset, period);
-    if (result.score > bestPhaseScore) {
-      bestPhaseScore = result.score;
-      bestOffset = offset;
-      bestBeats = result.beats;
+    const fineStep = basePeriod / 4000;
+    for (
+      let start = offset - coarseStep;
+      start <= offset + coarseStep;
+      start += fineStep
+    ) {
+      const result = scoreGrid(start, basePeriod);
+      if (result.score > score) {
+        score = result.score;
+        offset = start;
+        beats = result.beats;
+      }
     }
-  }
 
-  const coarseBasePeriod = period;
-  for (let delta = -0.004; delta <= 0.004; delta += 0.00025) {
-    const candidate = coarseBasePeriod + delta;
-    for (
-      let offset = bestOffset - 0.012;
-      offset <= bestOffset + 0.012;
-      offset += 0.001
-    ) {
-      const result = scoreGrid(offset, candidate);
-      if (result.score > bestPhaseScore) {
-        bestPhaseScore = result.score;
-        bestOffset = offset;
-        period = candidate;
-        bestBeats = result.beats;
+    for (let delta = -0.004; delta <= 0.004; delta += 0.00025) {
+      const candidate = fitted + delta;
+      for (
+        let start = offset - 0.012;
+        start <= offset + 0.012;
+        start += 0.001
+      ) {
+        const result = scoreGrid(start, candidate);
+        if (result.score > score) {
+          score = result.score;
+          offset = start;
+          fitted = candidate;
+          beats = result.beats;
+        }
       }
     }
-  }
-  const fineBasePeriod = period;
-  for (let delta = -0.0003; delta <= 0.0003; delta += 0.00002) {
-    const candidate = fineBasePeriod + delta;
-    for (
-      let offset = bestOffset - 0.001;
-      offset <= bestOffset + 0.001;
-      offset += 0.0001
-    ) {
-      const result = scoreGrid(offset, candidate);
-      if (result.score > bestPhaseScore) {
-        bestPhaseScore = result.score;
-        bestOffset = offset;
-        period = candidate;
-        bestBeats = result.beats;
+    const fineBase = fitted;
+    for (let delta = -0.0003; delta <= 0.0003; delta += 0.00002) {
+      const candidate = fineBase + delta;
+      for (
+        let start = offset - 0.001;
+        start <= offset + 0.001;
+        start += 0.0001
+      ) {
+        const result = scoreGrid(start, candidate);
+        if (result.score > score) {
+          score = result.score;
+          offset = start;
+          fitted = candidate;
+          beats = result.beats;
+        }
       }
     }
+    return { period: fitted, offset, score, beats };
+  };
+
+  // A kick on every other beat correlates just as well at twice the period, so
+  // the comb alone reports half tempo. If the grid halfway between the chosen
+  // beats is as loud as the beats themselves, that is the real pulse.
+  let chosen = fitGrid(period);
+  let octave = 1;
+  if (bestLag / 2 >= minLag) {
+    const half = fitGrid(bestLag / 2 / rate);
+    if (half.score >= chosen.score * 0.85) {
+      chosen = half;
+      octave = 2;
+      const halfRho = rho[Math.round(bestLag / 2)] ?? 0;
+      if (halfRho > confidence) confidence = halfRho;
+    }
   }
+  period = chosen.period;
+  const bestOffset = chosen.offset;
+  const bestPhaseScore = chosen.score;
+  const bestBeats = chosen.beats;
 
   const refinedBpm = 60 / period;
   if (refinedBpm < TEMPO_MIN_BPM - 0.5 || refinedBpm > TEMPO_MAX_BPM + 0.5) {
@@ -265,6 +289,6 @@ export const analyseTempo = (
       confidence,
       beats: bestBeats,
     },
-    debug: `bpm ${refinedBpm.toFixed(2)} period ${(period * 1000).toFixed(2)}ms phase ${(phase * 1000).toFixed(0)}ms rho ${confidence.toFixed(2)} purity ${purity.toFixed(2)} beats ${bestBeats}`,
+    debug: `bpm ${refinedBpm.toFixed(2)} period ${(period * 1000).toFixed(2)}ms phase ${(phase * 1000).toFixed(0)}ms rho ${confidence.toFixed(2)} purity ${purity.toFixed(2)} beats ${bestBeats}${octave === 2 ? ' octave x2' : ''}`,
   };
 };
