@@ -31,7 +31,8 @@ const WORD_POP_MAX_S = 0.7;
 const wordPopSeconds = (line: LineLyrics, index: number) => {
   const words = line.words;
   if (!words) return WORD_POP_MIN_S;
-  const start = words[index].timeInMs;
+  const start = words[index]?.timeInMs;
+  if (start === undefined) return WORD_POP_MIN_S;
   const end = words[index + 1]?.timeInMs ?? line.timeInMs + line.duration;
   const held = (end - start) / 1000;
   return Math.min(WORD_POP_MAX_S, Math.max(WORD_POP_MIN_S, held * 0.9));
