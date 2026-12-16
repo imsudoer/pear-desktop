@@ -430,8 +430,10 @@ export default createPlugin<
           clearTimeout(handoverTimeout);
           handedOver = false;
           fadeOutWhenNewSongPlays(previous!);
-        } else if (previous && isReadyToCrossfade()) {
-          // Manual skip: the video has already switched, so hand over at once
+        } else if (previous && isReadyToCrossfade() && !previous.paused) {
+          // Manual skip: the video has already switched, so hand over at once.
+          // A paused song is not audible, so it must not be handed over or
+          // faded out later when the next song starts playing
           previous.playbackRate = video.playbackRate;
           previous.volume = targetVolume * gain;
           videoFader?.stop();
