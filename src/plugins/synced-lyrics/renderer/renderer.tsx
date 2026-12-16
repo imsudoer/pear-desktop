@@ -31,6 +31,9 @@ runWithOwner(reactiveOwner, () => {
   createEffect(() => {
     if (!config()?.enabled) return;
     const root = document.documentElement;
+    const textAnimation = config()?.textAnimation ?? 'focus';
+    root.classList.toggle('ytmd-text-cinematic', textAnimation === 'cinematic');
+    root.classList.toggle('ytmd-text-kinetic', textAnimation === 'kinetic');
 
     // Set the line effect
     switch (config()?.lineEffect) {

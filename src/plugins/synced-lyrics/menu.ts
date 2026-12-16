@@ -120,6 +120,28 @@ export const menu = async (
       ],
     },
     {
+      label: t('plugins.synced-lyrics.menu.text-animation.label'),
+      toolTip: t('plugins.synced-lyrics.menu.text-animation.tooltip'),
+      type: 'submenu',
+      submenu: (
+        [
+          { value: 'focus', label: 'submenu.focus' },
+          { value: 'cinematic', label: 'submenu.cinematic' },
+          { value: 'kinetic', label: 'submenu.kinetic' },
+        ] as const
+      ).map(({ value, label }) => ({
+        label: t(`plugins.synced-lyrics.menu.text-animation.${label}.label`),
+        toolTip: t(
+          `plugins.synced-lyrics.menu.text-animation.${label}.tooltip`,
+        ),
+        type: 'radio' as const,
+        checked: (config.textAnimation ?? 'focus') === value,
+        click() {
+          ctx.setConfig({ textAnimation: value });
+        },
+      })),
+    },
+    {
       label: t('plugins.synced-lyrics.menu.default-text-string.label'),
       toolTip: t('plugins.synced-lyrics.menu.default-text-string.tooltip'),
       type: 'submenu',

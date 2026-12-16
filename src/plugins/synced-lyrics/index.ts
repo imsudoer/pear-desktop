@@ -26,6 +26,7 @@ export default createPlugin<
     showTimeCodes: false,
     defaultTextString: '♪',
     lineEffect: 'fancy',
+    textAnimation: 'focus',
     romanization: true,
   },
 

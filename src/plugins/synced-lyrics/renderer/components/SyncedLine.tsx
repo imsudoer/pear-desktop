@@ -38,6 +38,22 @@ const wordPopSeconds = (line: LineLyrics, index: number) => {
   return Math.min(WORD_POP_MAX_S, Math.max(WORD_POP_MIN_S, held * 0.9));
 };
 
+// Focus adapts the original 50ms step; the staged modes follow the sung word
+// timing when the line has it, and otherwise use a tighter fixed step.
+const wordDelaySeconds = (
+  line: LineLyrics,
+  index: number,
+  timeline: LineLyrics['words'] | null,
+) => {
+  const animation = config()?.textAnimation ?? 'focus';
+  if (animation === 'focus') return index * 0.05;
+  const word = timeline?.[index];
+  if (word) {
+    return Math.max(0, word.timeInMs - line.timeInMs - 120) / 1000;
+  }
+  return index * (animation === 'kinetic' ? 0.013 : 0.016);
+};
+
 const useKaraokeState = (props: SyncedLineProps) => {
   const distance = createMemo(() =>
     props.activeIndex < 0 ? 0 : props.index - 1 - props.activeIndex,
@@ -214,8 +230,9 @@ export const SyncedLine = (props: SyncedLineProps) => {
                           currentTime() >= wordTimeline()![index()].timeInMs,
                       }}
                       style={{
-                        'transition-delay': `${index() * 0.05}s`,
-                        'animation-delay': `${index() * 0.05}s`,
+                        '--ytmd-word-delay': `${wordDelaySeconds(props.line, index(), wordTimeline())}s`,
+                        'transition-delay': 'var(--ytmd-word-delay)',
+                        'animation-delay': 'var(--ytmd-word-delay)',
                         '--ytmd-word-pop': `${wordPopSeconds(props.line, index())}s`,
                       }}
                     >

@@ -300,3 +300,193 @@ div:has(> .lyrics-picker) {
 .synced-lyrics-end-spacer {
   height: 45vh;
 }
+
+/* Text animation modes. Focus is the default look defined above. The beat
+   boost rises above 0 only when sound-reactive reports a beat over 0.6, so
+   bloom stays quiet on soft passages. It lives on the container that carries
+   --ytmd-sound-reactive-beat. */
+html.ytmd-text-cinematic #synced-lyrics-container,
+html.ytmd-text-kinetic #synced-lyrics-container {
+  --ytmd-beat-boost: max(0, calc(var(--ytmd-sound-reactive-beat, 0) - 0.6));
+}
+
+/* Cinematic: words rise out of a mask in sung order; the line punches in and
+   the previous line drifts up. */
+html.ytmd-text-cinematic .synced-line.current .text-lyrics > span > span {
+  animation:
+    lyrics-glow var(--lyrics-glow-duration) forwards,
+    lyrics-wobble var(--lyrics-wobble-duration) forwards,
+    ytmd-cinematic-word-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes ytmd-cinematic-word-in {
+  0% {
+    opacity: 0;
+    translate: 0 110%;
+    clip-path: inset(100% 0 0 0);
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+    clip-path: inset(-25% -12% -25% -12%);
+  }
+}
+
+html.ytmd-text-cinematic:not(.ytmd-player-modes-karaoke)
+  .synced-line.current
+  .text-lyrics {
+  animation: ytmd-cinematic-line-punch 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes ytmd-cinematic-line-punch {
+  from {
+    scale: 1.06;
+  }
+  to {
+    scale: var(--lyrics-active-scale, 1);
+  }
+}
+
+html.ytmd-text-cinematic:not(.ytmd-player-modes-karaoke)
+  .synced-line.previous
+  .text-lyrics {
+  opacity: 0.45;
+  translate: 0 -14px;
+  transition:
+    opacity 0.35s ease,
+    translate 0.35s ease;
+}
+
+html.ytmd-text-cinematic
+  #synced-lyrics-container
+  .synced-line.current
+  .text-lyrics {
+  filter: brightness(calc(1 + var(--ytmd-beat-boost, 0) * 0.2))
+    drop-shadow(
+      calc(var(--ytmd-beat-boost, 0) * 2px) 0 0
+        rgb(255 40 80 / calc(var(--ytmd-beat-boost, 0) * 0.5))
+    )
+    drop-shadow(
+      calc(var(--ytmd-beat-boost, 0) * -2px) 0 0
+        rgb(0 220 255 / calc(var(--ytmd-beat-boost, 0) * 0.45))
+    );
+}
+
+/* Kinetic: words fly in from alternating sides with an overshoot, the line
+   spreads its letters once and a kick from the beat makes it bump. */
+html.ytmd-text-kinetic .synced-line.current .text-lyrics > span > span {
+  animation:
+    lyrics-glow var(--lyrics-glow-duration) forwards,
+    lyrics-wobble var(--lyrics-wobble-duration) forwards,
+    ytmd-kinetic-word-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html.ytmd-text-kinetic
+  .synced-line.current
+  .text-lyrics
+  > span
+  > span:nth-child(odd) {
+  --ytmd-kinetic-x: -18px;
+  --ytmd-kinetic-r: -1.5deg;
+}
+
+html.ytmd-text-kinetic
+  .synced-line.current
+  .text-lyrics
+  > span
+  > span:nth-child(even) {
+  --ytmd-kinetic-x: 18px;
+  --ytmd-kinetic-r: 1.5deg;
+}
+
+@keyframes ytmd-kinetic-word-in {
+  0% {
+    opacity: 0;
+    translate: var(--ytmd-kinetic-x, -18px) 0;
+    rotate: var(--ytmd-kinetic-r, -1.5deg);
+    clip-path: inset(0 100% 0 0);
+  }
+  60% {
+    opacity: 1;
+    translate: calc(var(--ytmd-kinetic-x, -18px) * -0.4) 0;
+    rotate: 0deg;
+    clip-path: inset(-20% -10% -20% -10%);
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+    rotate: 0deg;
+    clip-path: inset(-20% -10% -20% -10%);
+  }
+}
+
+html.ytmd-text-kinetic:not(.ytmd-player-modes-karaoke)
+  .synced-line.current
+  .text-lyrics {
+  animation: ytmd-kinetic-spread 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  scale: calc(var(--lyrics-active-scale, 1) + var(--ytmd-beat-boost, 0) * 0.1);
+}
+
+@keyframes ytmd-kinetic-spread {
+  from {
+    letter-spacing: 0.08em;
+  }
+  to {
+    letter-spacing: 0;
+  }
+}
+
+html.ytmd-text-kinetic
+  #synced-lyrics-container
+  .synced-line.current
+  .text-lyrics {
+  filter: brightness(calc(1 + var(--ytmd-beat-boost, 0) * 0.12))
+    drop-shadow(
+      calc(var(--ytmd-beat-boost, 0) * 1.5px) 0 0
+        rgb(255 40 80 / calc(var(--ytmd-beat-boost, 0) * 0.35))
+    )
+    drop-shadow(
+      calc(var(--ytmd-beat-boost, 0) * -1.5px) 0 0
+        rgb(0 220 255 / calc(var(--ytmd-beat-boost, 0) * 0.3))
+    );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.ytmd-text-cinematic .synced-line.current .text-lyrics > span > span,
+  html.ytmd-text-kinetic .synced-line.current .text-lyrics > span > span {
+    animation: lyrics-glow var(--lyrics-glow-duration) forwards;
+    translate: none;
+    rotate: none;
+    clip-path: none;
+  }
+
+  html.ytmd-text-cinematic:not(.ytmd-player-modes-karaoke)
+    .synced-line.current
+    .text-lyrics,
+  html.ytmd-text-kinetic:not(.ytmd-player-modes-karaoke)
+    .synced-line.current
+    .text-lyrics,
+  html.ytmd-text-cinematic .synced-line.current .text-lyrics,
+  html.ytmd-text-kinetic .synced-line.current .text-lyrics {
+    animation: none;
+    letter-spacing: normal;
+  }
+
+  html.ytmd-text-cinematic:not(.ytmd-player-modes-karaoke)
+    .synced-line.previous
+    .text-lyrics {
+    translate: none;
+  }
+
+  html.ytmd-text-cinematic
+    #synced-lyrics-container
+    .synced-line.current
+    .text-lyrics,
+  html.ytmd-text-kinetic
+    #synced-lyrics-container
+    .synced-line.current
+    .text-lyrics {
+    scale: var(--lyrics-active-scale, 1);
+    filter: brightness(calc(1 + var(--ytmd-beat-boost, 0) * 0.15));
+  }
+}

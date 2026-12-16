@@ -9,6 +9,7 @@ export type SyncedLyricsPluginConfig = {
   defaultTextString: string | string[];
   showLyricsEvenIfInexact: boolean;
   lineEffect: LineEffect;
+  textAnimation?: 'focus' | 'cinematic' | 'kinetic';
   romanization: boolean;
   convertChineseCharacter?:
     | 'simplifiedToTraditional'

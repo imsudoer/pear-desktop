@@ -930,6 +930,24 @@
           },
           "tooltip": "Choose the effect to apply to the current line"
         },
+        "text-animation": {
+          "label": "Text animation",
+          "tooltip": "Animate the words as they are sung",
+          "submenu": {
+            "focus": {
+              "label": "Focus",
+              "tooltip": "Keep the plain line look"
+            },
+            "cinematic": {
+              "label": "Cinematic",
+              "tooltip": "Words rise into view one by one, with a line punch and a beat bloom"
+            },
+            "kinetic": {
+              "label": "Kinetic",
+              "tooltip": "Words fly in from the sides with an overshoot and spread the line"
+            }
+          }
+        },
         "precise-timing": {
           "label": "Make the lyrics perfectly synced",
           "tooltip": "Calculate to the milisecond the display of the next line (can have a small impact on performance)"
