@@ -26,6 +26,9 @@ const ENTER_LEAD_MS = 460;
 const WORD_POP_MIN_S = 0.18;
 const WORD_POP_MAX_S = 0.7;
 
+// Cinematic lines fly in from alternating screen edges.
+const lineStartsFromLeft = (index: number) => (index - 1) % 2 === 0;
+
 // A held note should keep its bloom for as long as the word is sung, while a
 // quick word still gets the same short flash.
 const wordPopSeconds = (line: LineLyrics, index: number) => {
@@ -102,7 +105,11 @@ const EmptyLine = (props: SyncedLineProps) => {
   return (
     <div
       class={`synced-line ${props.status}`}
-      classList={{ 'ytmd-karaoke-entering': karaoke.entering() }}
+      classList={{
+        'ytmd-line-from-left': lineStartsFromLeft(props.index),
+        'ytmd-line-from-right': !lineStartsFromLeft(props.index),
+        'ytmd-karaoke-entering': karaoke.entering(),
+      }}
       onClick={() => {
         _ytAPI?.seekTo((props.line.timeInMs + 10) / 1000);
       }}
@@ -185,6 +192,8 @@ export const SyncedLine = (props: SyncedLineProps) => {
       <div
         class={`synced-line ${props.status}`}
         classList={{
+          'ytmd-line-from-left': lineStartsFromLeft(props.index),
+          'ytmd-line-from-right': !lineStartsFromLeft(props.index),
           'ytmd-karaoke-entering': karaoke.entering(),
           'ytmd-karaoke-words': wordTimeline() !== null,
         }}

@@ -310,25 +310,53 @@ html.ytmd-text-kinetic #synced-lyrics-container {
   --ytmd-beat-boost: max(0, calc(var(--ytmd-sound-reactive-beat, 0) - 0.6));
 }
 
-/* Cinematic: words rise out of a mask in sung order; the line punches in and
-   the previous line drifts up. */
+/* Cinematic: lines fly in from alternating screen edges with a tilt, the
+   active line punches in, the previous one drifts up, and a strong beat
+   bumps the line with a bright bloom and a coloured fringe. */
+html.ytmd-text-cinematic #synced-lyrics-container {
+  overflow-x: clip;
+}
+
 html.ytmd-text-cinematic .synced-line.current .text-lyrics > span > span {
   animation:
     lyrics-glow var(--lyrics-glow-duration) forwards,
     lyrics-wobble var(--lyrics-wobble-duration) forwards,
-    ytmd-cinematic-word-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    ytmd-cinematic-word-in 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+html.ytmd-text-cinematic
+  .synced-line.ytmd-line-from-left
+  .text-lyrics
+  > span
+  > span {
+  --ytmd-cine-x: -72vw;
+  --ytmd-cine-r: -9deg;
+}
+
+html.ytmd-text-cinematic
+  .synced-line.ytmd-line-from-right
+  .text-lyrics
+  > span
+  > span {
+  --ytmd-cine-x: 72vw;
+  --ytmd-cine-r: 9deg;
 }
 
 @keyframes ytmd-cinematic-word-in {
   0% {
     opacity: 0;
-    translate: 0 110%;
-    clip-path: inset(100% 0 0 0);
+    translate: var(--ytmd-cine-x, -72vw) 0.3em;
+    rotate: var(--ytmd-cine-r, -9deg);
+  }
+  72% {
+    opacity: 1;
+    translate: calc(var(--ytmd-cine-x, -72vw) * -0.03) 0;
+    rotate: calc(var(--ytmd-cine-r, -9deg) * -0.12);
   }
   100% {
     opacity: 1;
     translate: 0 0;
-    clip-path: inset(-25% -12% -25% -12%);
+    rotate: 0deg;
   }
 }
 
@@ -336,6 +364,7 @@ html.ytmd-text-cinematic:not(.ytmd-player-modes-karaoke)
   .synced-line.current
   .text-lyrics {
   animation: ytmd-cinematic-line-punch 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  scale: calc(var(--lyrics-active-scale, 1) + var(--ytmd-beat-boost, 0) * 0.09);
 }
 
 @keyframes ytmd-cinematic-line-punch {
@@ -361,14 +390,17 @@ html.ytmd-text-cinematic
   #synced-lyrics-container
   .synced-line.current
   .text-lyrics {
-  filter: brightness(calc(1 + var(--ytmd-beat-boost, 0) * 0.2))
+  filter: brightness(calc(1 + var(--ytmd-beat-boost, 0) * 0.45))
+    saturate(calc(1 + var(--ytmd-beat-boost, 0) * 0.6))
     drop-shadow(
-      calc(var(--ytmd-beat-boost, 0) * 2px) 0 0
-        rgb(255 40 80 / calc(var(--ytmd-beat-boost, 0) * 0.5))
+      calc(var(--ytmd-beat-boost, 0) * 4px) 0
+        calc(var(--ytmd-beat-boost, 0) * 8px)
+        rgb(255 40 80 / calc(var(--ytmd-beat-boost, 0) * 0.8))
     )
     drop-shadow(
-      calc(var(--ytmd-beat-boost, 0) * -2px) 0 0
-        rgb(0 220 255 / calc(var(--ytmd-beat-boost, 0) * 0.45))
+      calc(var(--ytmd-beat-boost, 0) * -4px) 0
+        calc(var(--ytmd-beat-boost, 0) * 8px)
+        rgb(0 220 255 / calc(var(--ytmd-beat-boost, 0) * 0.7))
     );
 }
 
