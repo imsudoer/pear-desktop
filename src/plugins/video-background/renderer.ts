@@ -53,6 +53,7 @@ export class VideoBackgroundRenderer {
   playbackHandler: (() => void) | null = null;
   dataHandler: (() => void) | null = null;
   observer: MutationObserver | null = null;
+  backdropObserver: MutationObserver | null = null;
   ticker: ReturnType<typeof setInterval> | null = null;
   savedSurfaceStyles = new Map<HTMLElement, string>();
 
@@ -109,6 +110,7 @@ export class VideoBackgroundRenderer {
     }
 
     this.observer?.disconnect();
+    this.backdropObserver?.disconnect();
     if (this.ticker) {
       clearInterval(this.ticker);
     }
@@ -143,6 +145,7 @@ export class VideoBackgroundRenderer {
     this.playbackHandler = null;
     this.dataHandler = null;
     this.observer = null;
+    this.backdropObserver = null;
     this.ticker = null;
   }
 
@@ -208,9 +211,33 @@ export class VideoBackgroundRenderer {
       this.observer.observe(playerPage, { attributes: true });
     }
 
+    this.backdropObserver = new MutationObserver(() => {
+      this.containOverlayBackdrops();
+    });
+    this.backdropObserver.observe(document.body, { childList: true });
+    this.containOverlayBackdrops();
+
     this.ticker = setInterval(() => {
       this.refresh();
     }, 1500);
+  }
+
+  // YTM puts its modal backdrop on <body> at z-index 102 while dialogs live
+  // inside the app. The video layer needs a stacking context on ytmusic-app,
+  // which would trap those dialogs below the backdrop and swallow clicks.
+  private containOverlayBackdrops() {
+    const container = document.querySelector('ytmusic-popup-container');
+    if (!container) {
+      return;
+    }
+
+    for (const backdrop of document.querySelectorAll(
+      'body > tp-yt-iron-overlay-backdrop',
+    )) {
+      if (backdrop.parentElement !== container) {
+        container.append(backdrop);
+      }
+    }
   }
 
   private async mountButton() {
@@ -497,6 +524,7 @@ export class VideoBackgroundRenderer {
     if (active) {
       document.body.classList.add(BODY_CLASS);
       document.documentElement.classList.add(BODY_CLASS);
+      this.containOverlayBackdrops();
       this.applyPanelSurfaces();
       this.resizeCanvas();
       this.drawFrame();
