@@ -58,14 +58,8 @@ runWithOwner(reactiveOwner, () => {
         root.style.setProperty('--lyrics-active-offset', '0');
         break;
       case 'scale':
-        root.style.setProperty(
-          '--lyrics-font-size',
-          'clamp(1.4rem, 1.1vmax, 3rem)',
-        );
-        root.style.setProperty(
-          '--lyrics-line-height',
-          'var(--ytmusic-body-line-height)',
-        );
+        root.style.setProperty('--lyrics-font-size', '3rem');
+        root.style.setProperty('--lyrics-line-height', '1.333');
         root.style.setProperty('--lyrics-width', '83%');
         root.style.setProperty('--lyrics-padding', '0');
         root.style.setProperty('--lyrics-animations', 'none');
@@ -81,14 +75,8 @@ runWithOwner(reactiveOwner, () => {
         root.style.setProperty('--lyrics-active-offset', '0');
         break;
       case 'offset':
-        root.style.setProperty(
-          '--lyrics-font-size',
-          'clamp(1.4rem, 1.1vmax, 3rem)',
-        );
-        root.style.setProperty(
-          '--lyrics-line-height',
-          'var(--ytmusic-body-line-height)',
-        );
+        root.style.setProperty('--lyrics-font-size', '3rem');
+        root.style.setProperty('--lyrics-line-height', '1.333');
         root.style.setProperty('--lyrics-width', '100%');
         root.style.setProperty('--lyrics-padding', '0');
         root.style.setProperty('--lyrics-animations', 'none');
@@ -104,14 +92,8 @@ runWithOwner(reactiveOwner, () => {
         root.style.setProperty('--lyrics-active-offset', '5%');
         break;
       case 'focus':
-        root.style.setProperty(
-          '--lyrics-font-size',
-          'clamp(1.4rem, 1.1vmax, 3rem)',
-        );
-        root.style.setProperty(
-          '--lyrics-line-height',
-          'var(--ytmusic-body-line-height)',
-        );
+        root.style.setProperty('--lyrics-font-size', '3rem');
+        root.style.setProperty('--lyrics-line-height', '1.333');
         root.style.setProperty('--lyrics-width', '100%');
         root.style.setProperty('--lyrics-padding', '0');
         root.style.setProperty('--lyrics-animations', 'none');
