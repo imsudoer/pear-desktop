@@ -295,3 +295,8 @@ div:has(> .lyrics-picker) {
 .lyrics-picker mdui-icon-warning {
   font-size: 24px;
 }
+
+/* Gives the list room below the last line so it can still rest in the middle. */
+.synced-lyrics-end-spacer {
+  height: 45vh;
+}

@@ -139,9 +139,11 @@ type LyricsRendererChild =
   | {
       kind: 'PlainLine';
       line: string;
-    };
+    }
+  | { kind: 'Spacer' };
 
 const lyricsPicker: LyricsRendererChild = { kind: 'LyricsPicker' };
+const endSpacer: LyricsRendererChild = { kind: 'Spacer' };
 
 export const [currentTime, setCurrentTime] = createSignal<number>(-1);
 export const LyricsRenderer = () => {
@@ -343,7 +345,7 @@ export const LyricsRenderer = () => {
           keepMounted: [0],
           overscan: 4,
         }}
-        data={[lyricsPicker, ...children()]}
+        data={[lyricsPicker, ...children(), endSpacer]}
       >
         {(props, idx) => {
           if (typeof props === 'undefined') return null;
@@ -369,6 +371,11 @@ export const LyricsRenderer = () => {
             }
             case 'PlainLine': {
               return <PlainLyrics {...props} />;
+            }
+            case 'Spacer': {
+              return (
+                <div aria-hidden="true" class="synced-lyrics-end-spacer" />
+              );
             }
           }
         }}
