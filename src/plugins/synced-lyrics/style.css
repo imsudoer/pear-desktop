@@ -60,7 +60,7 @@
   --lyrics-wobble-duration: calc(var(--lyrics-duration) / 2);
 
   /* Colors */
-  --glow-color: rgba(255, 255, 255, 0.5);
+  --glow-color: rgb(var(--ytmd-frame-accent-rgb, 255 255 255) / 0.5);
 }
 
 .lyric-container {

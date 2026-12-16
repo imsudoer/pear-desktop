@@ -404,7 +404,7 @@ html.ytmd-player-modes-karaoke
   > span {
   --lyrics-wobble-amplitude: 3px;
   --lyrics-glow-size: 2.2rem;
-  --glow-color: rgba(255, 255, 255, 0.7);
+  --glow-color: rgb(var(--ytmd-frame-accent-rgb, 255 255 255) / 0.7);
 }
 
 /* Keep inactive words legible under karaoke's depth curve without touching

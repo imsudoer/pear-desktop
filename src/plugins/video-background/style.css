@@ -58,6 +58,7 @@ html body.ytmd-video-bg-active #layout #nav-bar-background {
 html body.ytmd-video-bg-active #ytmd-title-bar-main-panel {
   background: rgb(0 0 0 / var(--ytmd-video-bg-top-dim, 0.45)) !important;
   backdrop-filter: blur(var(--ytmd-video-bg-top-blur, 24px)) !important;
+  box-shadow: inset 0 -2px 0 rgb(var(--ytmd-frame-accent-rgb) / 55%) !important;
 }
 
 html body #ytmd-title-bar-main-panel {

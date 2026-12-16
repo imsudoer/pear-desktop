@@ -18,6 +18,55 @@ const KEN_BURNS_CYCLE_MS = 40000;
 const KEN_BURNS_FPS = 20;
 const TRACK_TRANSITION_MS = 500;
 const TRACK_TRANSITION_ZOOM = 0.04;
+const ACCENT_SAMPLE_MS = 1000;
+
+// Picks a vivid colour out of a small frame sample, pushes it away from grey
+// and lifts it so it still reads on the dark chrome. Returns "r g b".
+const accentFromPixels = (data: Uint8ClampedArray): string | null => {
+  let weightSum = 0;
+  let red = 0;
+  let green = 0;
+  let blue = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const value = max / 255;
+    const saturation = max === 0 ? 0 : (max - min) / max;
+    if (value < 0.18 || saturation < 0.25) {
+      continue;
+    }
+    const weight = saturation * value;
+    red += r * weight;
+    green += g * weight;
+    blue += b * weight;
+    weightSum += weight;
+  }
+  if (weightSum < 4) {
+    return null;
+  }
+  red /= weightSum;
+  green /= weightSum;
+  blue /= weightSum;
+
+  const average = (red + green + blue) / 3;
+  const pushed = [red, green, blue].map((channel) => {
+    const offset = (channel - average) * 1.4;
+    const value = average + offset;
+    return Math.max(0, Math.min(255, value));
+  });
+  const peak = Math.max(...pushed);
+  if (peak <= 0) {
+    return null;
+  }
+  const scale = peak < 200 ? 220 / peak : 1;
+  const channels = pushed.map((channel) =>
+    Math.round(Math.min(255, channel * scale)),
+  );
+  return channels.join(' ');
+};
 
 type VideoFrameVideo = HTMLVideoElement & {
   requestVideoFrameCallback?: (
@@ -61,6 +110,10 @@ export class VideoBackgroundRenderer {
   transitionStartedAt = 0;
   transitionRafHandle = 0;
   transitionHandler: (() => void) | null = null;
+  accentCanvas: HTMLCanvasElement | null = null;
+  accentContext: CanvasRenderingContext2D | null = null;
+  accentSampledAt = 0;
+  accentColor: string | null = null;
 
   resizeHandler: (() => void) | null = null;
   playbackHandler: (() => void) | null = null;
@@ -90,6 +143,7 @@ export class VideoBackgroundRenderer {
           kenBurnsRunning: this.kenBurnsHandle > 0,
           transitionActive: progress >= 0,
           transitionZoom: Number((1 + settleScale).toFixed(4)),
+          accent: this.accentColor,
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)')
             .matches,
         };
@@ -190,6 +244,10 @@ export class VideoBackgroundRenderer {
     this.previousFrame = null;
     this.previousFrameContext = null;
     this.transitionStartedAt = 0;
+    this.applyAccent(null);
+    this.accentCanvas = null;
+    this.accentContext = null;
+    this.accentSampledAt = 0;
     this.dataHandler = null;
     this.observer = null;
     this.backdropObserver = null;
@@ -591,6 +649,8 @@ export class VideoBackgroundRenderer {
 
     this.layer?.classList.remove(VISIBLE_CLASS);
     this.clearPanelSurfaces();
+    this.applyAccent(null);
+    this.accentSampledAt = 0;
     document.body.classList.remove(BODY_CLASS);
     document.documentElement.classList.remove(BODY_CLASS);
     this.stopDrawing();
@@ -675,6 +735,58 @@ export class VideoBackgroundRenderer {
     const remainingSquared = remaining * remaining;
     const remainingCubed = remainingSquared * remaining;
     return 1 - remainingCubed;
+  }
+
+  private applyAccent(accent: string | null) {
+    if (accent === this.accentColor) {
+      return;
+    }
+    this.accentColor = accent;
+    const root = document.documentElement;
+    if (!accent) {
+      root.style.removeProperty('--ytmd-frame-accent-rgb');
+      return;
+    }
+    root.style.setProperty('--ytmd-frame-accent-rgb', accent);
+  }
+
+  // The frame drives the accent colour for the title bar, glow and playhead.
+  // Sampling once a second keeps scene changes from making it flicker.
+  private sampleAccent(now: number) {
+    if (now - this.accentSampledAt < ACCENT_SAMPLE_MS) {
+      return;
+    }
+    this.accentSampledAt = now;
+    const canvas = this.canvas;
+    if (!canvas) {
+      return;
+    }
+    let sample = this.accentCanvas;
+    if (!sample) {
+      sample = document.createElement('canvas');
+      sample.width = 32;
+      sample.height = 18;
+      this.accentCanvas = sample;
+      this.accentContext = sample.getContext('2d', {
+        willReadFrequently: true,
+      });
+    }
+    const sampleContext = this.accentContext;
+    if (!sampleContext) {
+      return;
+    }
+    try {
+      sampleContext.drawImage(canvas, 0, 0, sample.width, sample.height);
+      const pixels = sampleContext.getImageData(
+        0,
+        0,
+        sample.width,
+        sample.height,
+      ).data;
+      this.applyAccent(accentFromPixels(pixels));
+    } catch {
+      // A frame that cannot be read keeps the previous accent.
+    }
   }
 
   private requestTransitionFrame() {
@@ -816,6 +928,7 @@ export class VideoBackgroundRenderer {
     }
 
     this.layer?.classList.add(VISIBLE_CLASS);
+    this.sampleAccent(performance.now());
 
     return true;
   }

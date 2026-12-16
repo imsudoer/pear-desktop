@@ -20,7 +20,14 @@ const VIDEO_LAYER_SELECTOR = '#ytmd-video-background';
 const BASS_MAX_HZ = 150;
 const ATTACK_MS = 40;
 const RELEASE_MS = 180;
-const COLOR = '255, 44, 70';
+const DEFAULT_COLOR = '255, 44, 70';
+
+// The video background publishes a colour from the current frame; the bar
+// falls back to the original red when no frame colour is available.
+const accentColor = () =>
+  document.documentElement.style
+    .getPropertyValue('--ytmd-frame-accent-rgb')
+    .trim() || DEFAULT_COLOR;
 
 const ENVELOPE_CAPACITY = 2560;
 const ENVELOPE_MIN_STEP = 0.004;
@@ -252,11 +259,12 @@ const drawBar = (
     context.moveTo(0, centerY);
     context.lineTo(played, centerY);
   }
-  context.strokeStyle = `rgba(${COLOR}, 0.95)`;
+  const color = accentColor();
+  context.strokeStyle = `rgba(${color}, 0.95)`;
   context.lineWidth = 1.5;
   context.lineJoin = 'round';
   context.lineCap = 'round';
-  context.shadowColor = `rgba(${COLOR}, 0.9)`;
+  context.shadowColor = `rgba(${color}, 0.9)`;
   const pulseGlow = level * 12;
   context.shadowBlur = reducedMotion ? 4 : 5 + pulseGlow;
   context.stroke();
@@ -269,8 +277,8 @@ const drawBar = (
     context.save();
     context.beginPath();
     context.arc(played, centerY, radius, 0, Math.PI * 2);
-    context.fillStyle = `rgba(${COLOR}, 1)`;
-    context.shadowColor = `rgba(${COLOR}, 1)`;
+    context.fillStyle = `rgba(${color}, 1)`;
+    context.shadowColor = `rgba(${color}, 1)`;
     context.shadowBlur = 8 + headGlow;
     context.fill();
     context.restore();
