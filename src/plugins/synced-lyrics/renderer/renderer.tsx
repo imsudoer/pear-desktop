@@ -153,19 +153,14 @@ export const LyricsRenderer = () => {
   // null while the mouse is outside the lyrics tab, so a stale or default
   // position can't keep the picker visible while the lyrics scroll
   let mouseCoord: number | null = null;
-  const mousemoveListener = (e: Event) => {
-    if (e.type === 'mouseleave') {
-      mouseCoord = null;
-    } else if ('clientY' in e) {
-      mouseCoord = (e as MouseEvent).clientY;
-    }
-
+  const syncPickerVisibility = () => {
     const sticky = stickyRef();
     if (!sticky) return;
 
     const { top } = tab.getBoundingClientRect();
     const { clientHeight: height } = sticky;
-    const scrollOffset = scroller()?.scrollOffset ?? -1;
+    const vList = document.querySelector<HTMLElement>('.synced-lyrics-vlist');
+    const scrollOffset = vList?.scrollTop ?? scroller()?.scrollOffset ?? -1;
 
     const isInView = scrollOffset <= height;
     const isMouseOver =
@@ -184,19 +179,38 @@ export const LyricsRenderer = () => {
     }
   };
 
-  onMount(() => {
-    const vList = document.querySelector<HTMLElement>('.synced-lyrics-vlist');
+  const mousemoveListener = (e: Event) => {
+    if (e.type === 'mouseleave') {
+      mouseCoord = null;
+    } else if ('clientY' in e) {
+      mouseCoord = (e as MouseEvent).clientY;
+    }
 
+    syncPickerVisibility();
+  };
+
+  onMount(() => {
     tab.addEventListener('mousemove', mousemoveListener);
     tab.addEventListener('mouseleave', mousemoveListener);
-    vList?.addEventListener('scroll', mousemoveListener);
-    vList?.addEventListener('scrollend', mousemoveListener);
 
     onCleanup(() => {
       tab.removeEventListener('mousemove', mousemoveListener);
       tab.removeEventListener('mouseleave', mousemoveListener);
-      vList?.removeEventListener('scroll', mousemoveListener);
-      vList?.removeEventListener('scrollend', mousemoveListener);
+    });
+  });
+
+  createEffect(() => {
+    if (!scroller()) return;
+    const vList = document.querySelector<HTMLElement>('.synced-lyrics-vlist');
+    if (!vList) return;
+
+    vList.addEventListener('scroll', syncPickerVisibility);
+    vList.addEventListener('scrollend', syncPickerVisibility);
+    syncPickerVisibility();
+
+    onCleanup(() => {
+      vList.removeEventListener('scroll', syncPickerVisibility);
+      vList.removeEventListener('scrollend', syncPickerVisibility);
     });
   });
 
@@ -271,19 +285,51 @@ export const LyricsRenderer = () => {
     setCurrentIndex(index);
   });
 
+  let previousScrollIndex: number | null = null;
   createEffect(() => {
     const current = currentLyrics();
     const idx = currentIndex();
-    const maxIdx = untrack(statuses).length - 1;
+    const lineCount = current.data?.lines?.length ?? 0;
 
-    if (!scroller() || !current.data?.lines) return;
+    if (!scroller() || !lineCount) return;
 
-    // hacky way to make the "current" line scroll to the center of the screen
-    const scrollIndex = Math.min(idx + 1, maxIdx);
+    // Picker sits at index 0, so lyric lines occupy indices 1..lineCount.
+    const scrollIndex = Math.max(1, Math.min(idx + 1, lineCount));
+    const prevIdx = previousScrollIndex;
+    previousScrollIndex = scrollIndex;
+    const handle = scroller()!;
+    const vList = document.querySelector<HTMLElement>('.synced-lyrics-vlist');
 
-    scroller()!.scrollToIndex(scrollIndex, {
-      smooth: true,
-      align: 'center',
+    // Avoid virtua's built-in smooth scrollToIndex: in virtua 0.54.2, smooth
+    // manual scrolls leave pendingJump unflushed on scrollEnd when items
+    // resize, permanently shifting item 0 (.lyrics-picker) and all lines down.
+    if (!vList || handle.viewportSize <= 0) {
+      handle.scrollToIndex(scrollIndex, { align: 'center' });
+      syncPickerVisibility();
+      return;
+    }
+
+    const centerDelta =
+      (handle.getItemSize(scrollIndex) - handle.viewportSize) / 2;
+    const targetOffset = Math.max(
+      0,
+      handle.getItemOffset(scrollIndex) + centerDelta,
+    );
+
+    const isAdjacentStep =
+      prevIdx !== null &&
+      Math.abs(scrollIndex - prevIdx) <= 2 &&
+      Math.abs(targetOffset - vList.scrollTop) <= handle.viewportSize;
+
+    if (!isAdjacentStep) {
+      handle.scrollToIndex(scrollIndex, { align: 'center' });
+      syncPickerVisibility();
+      return;
+    }
+
+    vList.scrollTo({
+      top: targetOffset,
+      behavior: 'smooth',
     });
   });
 

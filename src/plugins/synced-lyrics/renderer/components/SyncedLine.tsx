@@ -150,37 +150,18 @@ export const SyncedLine = (props: SyncedLineProps) => {
     return text().split(' ').length === words.length ? words : null;
   });
 
-  const hasLineFill = createMemo(
-    () =>
-      Number.isFinite(props.line.duration) &&
-      props.line.duration > 0 &&
-      wordTimeline() === null,
-  );
-
-  const progress = createMemo(() => {
-    if (!hasLineFill()) return 0;
-    if (props.status === 'previous') return 1;
-    if (props.status !== 'current') return 0;
-    const elapsed = currentTime() - props.line.timeInMs;
-    return Math.min(1, Math.max(0, elapsed / props.line.duration));
-  });
-
   return (
     <Show fallback={<EmptyLine {...props} />} when={text()}>
       <div
         class={`synced-line ${props.status}`}
         classList={{
           'ytmd-karaoke-entering': karaoke.entering(),
-          'ytmd-karaoke-fill': hasLineFill(),
           'ytmd-karaoke-words': wordTimeline() !== null,
         }}
         onClick={() => {
           _ytAPI?.seekTo((props.line.timeInMs + 10) / 1000);
         }}
-        style={{
-          ...karaoke.variables(),
-          '--ytmd-karaoke-progress': progress().toFixed(3),
-        }}
+        style={karaoke.variables()}
       >
         <div class="description ytmusic-description-shelf-renderer" dir="auto">
           <yt-formatted-string

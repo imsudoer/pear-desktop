@@ -151,6 +151,19 @@
   animation: var(--lyrics-animations);
 }
 
+/* Lines near the active one recede into a soft blur, karaoke or not: a tab
+   with dozens of sharp rows pulls the eye away from the line being sung. */
+.synced-line:not(.current) {
+  filter: blur(min(6px, calc(var(--ytmd-karaoke-distance, 0) * 1.6px)));
+  transition: filter 0.4s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .synced-line:not(.current) {
+    filter: none;
+  }
+}
+
 .lyrics-renderer {
   display: flex;
   flex-direction: column;
@@ -224,6 +237,7 @@
 div:has(> .lyrics-picker) {
   z-index: 100;
   position: sticky !important;
+  top: 0 !important;
 
   & > .lyrics-picker {
     position: relative;
