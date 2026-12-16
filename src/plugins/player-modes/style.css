@@ -237,9 +237,52 @@ html.ytmd-player-modes-karaoke
   padding: 0 !important;
 }
 
+/* Karaoke dissolves the tab strip, cover panel and nav bar downward, one
+   after another. allow-discrete keeps them rendered until the slide ends. */
+ytmusic-player-page .tab-header-container,
+ytmusic-player-page #main-panel,
+ytmusic-nav-bar {
+  transition:
+    opacity 280ms ease,
+    translate 280ms cubic-bezier(0.2, 0, 0.2, 1),
+    display 280ms allow-discrete;
+}
+
+/* Coming back from display:none needs an explicit start value for the slide. */
+@starting-style {
+  ytmusic-player-page .tab-header-container,
+  ytmusic-player-page #main-panel,
+  ytmusic-nav-bar {
+    opacity: 0;
+    translate: 0 28px;
+  }
+}
+
+ytmusic-player-page .tab-header-container {
+  transition-delay: 0ms;
+}
+
+ytmusic-player-page #main-panel {
+  transition-delay: 40ms;
+}
+
+ytmusic-nav-bar {
+  transition-delay: 80ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ytmusic-player-page .tab-header-container,
+  ytmusic-player-page #main-panel,
+  ytmusic-nav-bar {
+    transition: none !important;
+  }
+}
+
 html.ytmd-player-modes-karaoke ytmusic-player-page #main-panel,
 html.ytmd-player-modes-karaoke #player-page #main-panel {
   display: none !important;
+  opacity: 0 !important;
+  translate: 0 28px !important;
 }
 
 /* Karaoke is the lyrics and nothing else: the tab strip goes away, and with it
@@ -248,12 +291,17 @@ html.ytmd-player-modes-karaoke #player-page #main-panel {
 html.ytmd-player-modes-karaoke ytmusic-player-page ytmusic-tabs,
 html.ytmd-player-modes-karaoke ytmusic-player-page #tabs,
 html.ytmd-player-modes-karaoke ytmusic-player-page #tabsContent,
-html.ytmd-player-modes-karaoke ytmusic-player-page .tab-header-container,
 html.ytmd-player-modes-karaoke #player-page ytmusic-tabs,
 html.ytmd-player-modes-karaoke #player-page #tabs,
-html.ytmd-player-modes-karaoke #player-page #tabsContent,
+html.ytmd-player-modes-karaoke #player-page #tabsContent {
+  display: none !important;
+}
+
+html.ytmd-player-modes-karaoke ytmusic-player-page .tab-header-container,
 html.ytmd-player-modes-karaoke #player-page .tab-header-container {
   display: none !important;
+  opacity: 0 !important;
+  translate: 0 28px !important;
 }
 
 html.ytmd-player-modes-karaoke ytmusic-player-page #side-panel,
@@ -314,11 +362,16 @@ html.ytmd-player-modes-karaoke ytmusic-app-layout > #player-page {
   ) !important;
 }
 
-html.ytmd-player-modes-karaoke ytmusic-nav-bar,
 html.ytmd-player-modes-karaoke #nav-bar-background,
 html.ytmd-player-modes-karaoke #nav-bar-divider,
 html.ytmd-player-modes-karaoke ytmusic-guide-renderer {
   display: none !important;
+}
+
+html.ytmd-player-modes-karaoke ytmusic-nav-bar {
+  display: none !important;
+  opacity: 0 !important;
+  translate: 0 28px !important;
 }
 
 /* A video fullscreen would draw over the lyrics page; karaoke has no video. */
