@@ -146,6 +146,17 @@ export class PlayerModesRenderer {
       config.cleanMode && config.cleanHidesTitleBar,
     );
 
+    const bounce = Number.isFinite(config.karaokeBounce)
+      ? config.karaokeBounce
+      : 4;
+    const glow = Number.isFinite(config.karaokeGlow) ? config.karaokeGlow : 3;
+    const pulse = Number.isFinite(config.karaokePulse)
+      ? config.karaokePulse
+      : 1.4;
+    root.style.setProperty('--ytmd-karaoke-bounce', `${bounce}px`);
+    root.style.setProperty('--ytmd-karaoke-glow', `${glow}rem`);
+    root.style.setProperty('--ytmd-karaoke-pulse', String(pulse));
+
     this.updateModeButton(this.cleanButton, 'clean', config.cleanMode);
     this.updateModeButton(this.karaokeButton, 'karaoke', config.karaokeMode);
 

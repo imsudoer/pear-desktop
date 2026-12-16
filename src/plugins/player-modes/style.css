@@ -455,9 +455,9 @@ html.ytmd-player-modes-karaoke
   .text-lyrics
   > span
   > span {
-  --lyrics-wobble-amplitude: 3px;
-  --lyrics-glow-size: 2.2rem;
-  --glow-color: rgb(var(--ytmd-frame-accent-rgb, 255 255 255) / 0.7);
+  --lyrics-wobble-amplitude: var(--ytmd-karaoke-bounce, 4px);
+  --lyrics-glow-size: var(--ytmd-karaoke-glow, 3rem);
+  --glow-color: rgb(var(--ytmd-frame-accent-rgb, 255 255 255) / 0.78);
 }
 
 /* Keep inactive words legible under karaoke's depth curve without touching
@@ -484,6 +484,26 @@ html.ytmd-player-modes-karaoke
   font-weight: 700 !important;
   scale: 1.06;
   transform-origin: 50% 50%;
+  transform: scale(
+    calc(
+      1 + var(--ytmd-sound-reactive-beat, 0) * 0.025 *
+        var(--ytmd-karaoke-pulse, 1.4)
+    )
+  );
+  filter: drop-shadow(
+    0 0
+      calc(
+        var(--ytmd-sound-reactive-beat, 0) * 16px *
+          var(--ytmd-karaoke-pulse, 1.4)
+      )
+      rgb(
+        var(--ytmd-frame-accent-rgb, 255 44 70) /
+          calc(
+            var(--ytmd-sound-reactive-beat, 0) * 40% *
+              var(--ytmd-karaoke-pulse, 1.4)
+          )
+      )
+  );
 }
 
 /* The next line starts entering ~460ms before its timestamp: it lifts from
@@ -551,6 +571,13 @@ html.ytmd-player-modes-karaoke
     .synced-line.current
     .text-lyrics {
     scale: 1 !important;
+    transform: none !important;
+    filter: brightness(
+      calc(
+        1 + var(--ytmd-sound-reactive-beat, 0) * 0.25 *
+          var(--ytmd-karaoke-pulse, 1.4)
+      )
+    ) !important;
   }
 
   html.ytmd-player-modes-karaoke

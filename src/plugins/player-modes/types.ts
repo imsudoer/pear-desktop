@@ -6,4 +6,10 @@ export interface PlayerModesConfig {
   karaokeMode: boolean;
   /** Also hides the in-app-menu title bar while clean mode is on. */
   cleanHidesTitleBar: boolean;
+  /** Karaoke active-line bounce amplitude in px. */
+  karaokeBounce: number;
+  /** Karaoke active-line glow radius in rem. */
+  karaokeGlow: number;
+  /** Multiplier for the beat pulse of the karaoke line. */
+  karaokePulse: number;
 }

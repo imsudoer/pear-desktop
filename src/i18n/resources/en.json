@@ -750,9 +750,18 @@
       "menu": {
         "clean": "Clean mode",
         "clean-hides-title-bar": "Also hide the window title bar in clean mode",
-        "karaoke": "Karaoke mode"
+        "karaoke": "Karaoke mode",
+        "karaoke-effects": "Karaoke effects"
       },
-      "name": "Player modes"
+      "name": "Player modes",
+      "prompt": {
+        "karaoke-effects": {
+          "title": "Karaoke effects",
+          "bounce": "Line bounce, px",
+          "glow": "Glow size, rem",
+          "pulse": "Beat pulse strength, x"
+        }
+      }
     },
     "precise-volume": {
       "description": "Control the volume precisely using mousewheel/hotkeys, with a custom HUD and customizable volume steps",
