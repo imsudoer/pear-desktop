@@ -154,6 +154,28 @@ export class PlayerModesRenderer {
       this.exitButton.setAttribute('aria-label', title);
       this.exitButton.title = title;
     }
+
+    if (config.karaokeMode) {
+      this.showLyricsTab();
+    }
+  }
+
+  private showLyricsTab() {
+    // The player page lists the queue first and the lyrics second. Karaoke
+    // hides the tab headers, so landing on "Up next" would leave the mode with
+    // its empty state and no way to reach the text.
+    const tabs = document.querySelectorAll<HTMLElement>(
+      'ytmusic-player-page tp-yt-paper-tab',
+    );
+    const lyricsTab = tabs[1];
+    if (
+      !lyricsTab ||
+      lyricsTab.hasAttribute('selected') ||
+      lyricsTab.getAttribute('aria-selected') === 'true'
+    ) {
+      return;
+    }
+    lyricsTab.click();
   }
 
   private updateModeButton(
@@ -277,6 +299,10 @@ export class PlayerModesRenderer {
       'karaoke',
       this.config.karaokeMode,
     );
+
+    if (this.config.karaokeMode) {
+      this.showLyricsTab();
+    }
   }
 
   private findAnchor(

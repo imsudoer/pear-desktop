@@ -14,9 +14,11 @@
   scrollbar-width: none;
 }
 
+/* Inherited: every line sets its own duration on .text-lyrics, and the
+   animated word spans read it to time their glow and bob. */
 @property --lyrics-duration {
   syntax: '<time>';
-  inherits: false;
+  inherits: true;
   initial-value: 2s;
 }
 
@@ -148,7 +150,15 @@
 
 .current .text-lyrics > span > span {
   opacity: var(--lyrics-active-opacity);
+  /* Declared here, on the element that animates: the :root values resolve
+     before the line's inline --lyrics-duration is known, so every line
+     would otherwise animate for the same 2s. The shorthand above carries
+     the delays; the longhand below carries the per-line lengths. */
+  --lyrics-glow-duration: var(--lyrics-duration);
+  --lyrics-wobble-duration: calc(var(--lyrics-duration) / 2);
   animation: var(--lyrics-animations);
+  animation-duration:
+    var(--lyrics-glow-duration), var(--lyrics-wobble-duration);
 }
 
 /* Lines near the active one recede into a soft blur, karaoke or not: a tab
@@ -255,10 +265,10 @@ div:has(> .lyrics-picker) {
     transform: translateY(0px);
   }
   33.33% {
-    transform: translateY(1.75px);
+    transform: translateY(var(--lyrics-wobble-amplitude, 1.75px));
   }
   66.66% {
-    transform: translateY(-1.75px);
+    transform: translateY(calc(-1 * var(--lyrics-wobble-amplitude, 1.75px)));
   }
   to {
     transform: translateY(0px);
@@ -267,7 +277,7 @@ div:has(> .lyrics-picker) {
 
 @keyframes lyrics-glow {
   0% {
-    text-shadow: 0 0 1.5rem var(--glow-color);
+    text-shadow: 0 0 var(--lyrics-glow-size, 1.5rem) var(--glow-color);
   }
   to {
     text-shadow: 0 0 0 var(--glow-color);
