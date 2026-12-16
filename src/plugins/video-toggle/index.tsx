@@ -198,6 +198,22 @@ export default createPlugin({
         }
       };
 
+      // YouTube Music derives the player size from the media element's own
+      // size. A percentage height resolves against a wrapper that has no
+      // height, so the video collapses; the player box has to be measured.
+      const fitVideo = () => {
+        const media = document.querySelector<HTMLVideoElement>('video');
+        if (!media || !player) return;
+        const height = `${player.clientHeight}px`;
+        if (media.style.height === height && media.style.width === '100%')
+          return;
+        media.style.width = '100%';
+        media.style.height = height;
+        media.style.objectFit = 'contain';
+        media.style.top = '0';
+        media.style.left = '0';
+      };
+
       const setVideoState = (showVideo: boolean) => {
         if (this.config) {
           this.config.hideVideo = !showVideo;
@@ -222,11 +238,7 @@ export default createPlugin({
           document.querySelector<HTMLElement>('#song-image')!.style.display =
             showVideo ? 'none' : 'block';
 
-          if (showVideo && video && !video.style.top) {
-            video.style.top = `${
-              (player.clientHeight - video.clientHeight) / 2
-            }px`;
-          }
+          if (showVideo) fitVideo();
 
           moveVolumeHud(showVideo);
         }
@@ -260,6 +272,7 @@ export default createPlugin({
           ) {
             setVideoState(true);
           } else {
+            if (!this.config?.hideVideo) fitVideo();
             moveVolumeHud(!this.config?.hideVideo);
           }
         }
@@ -312,18 +325,28 @@ export default createPlugin({
       };
 
       if (config.mode !== 'native' && config.mode != 'disabled') {
-        setTimeout(() => {
+        // The player element shows up late when the app restores a session
+        // and onPlayerApiReady fires only once, so a single missed lookup
+        // used to leave the toggle unmounted for the whole run.
+        const mountSwitchButton = (attempt: number) => {
           const playerSelector =
             document.querySelector<HTMLVideoElement>('#player');
-          if (!playerSelector) return;
+          if (!playerSelector) {
+            if (attempt < 20) {
+              setTimeout(() => mountSwitchButton(attempt + 1), 250);
+            }
+            return;
+          }
 
           playerSelector.prepend(switchButtonContainer);
           setVideoState(!config.hideVideo);
           forcePlaybackMode();
-          if (video) {
-            video.style.height = 'auto';
-          }
           video?.addEventListener('peard:src-changed', videoStarted);
+          const refit = () => {
+            if (!this.config?.hideVideo) fitVideo();
+          };
+          window.addEventListener('resize', refit);
+          if (player) new ResizeObserver(refit).observe(player);
           observeThumbnail();
           videoStarted();
           switch (config.align) {
@@ -342,7 +365,8 @@ export default createPlugin({
               switchButtonContainer.style.justifyContent = 'flex-start';
             }
           }
-        }, 0);
+        };
+        setTimeout(() => mountSwitchButton(0), 0);
       }
     },
     onConfigChange(newConfig) {
