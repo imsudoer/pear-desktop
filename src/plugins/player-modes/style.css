@@ -461,6 +461,23 @@ html.ytmd-player-modes-karaoke
   .synced-line.current
   .ytmd-karaoke-word.ytmd-karaoke-sung {
   opacity: 1;
+  animation: ytmd-karaoke-word-pop var(--ytmd-word-pop, 180ms) ease-out;
+  animation-delay: 0s !important;
+}
+
+@keyframes ytmd-karaoke-word-pop {
+  0% {
+    scale: 1;
+    text-shadow: 0 0 0 rgba(255, 255, 255, 0);
+  }
+  35% {
+    scale: 1.08;
+    text-shadow: 0 0 0.55em rgba(255, 255, 255, 0.9);
+  }
+  100% {
+    scale: 1;
+    text-shadow: 0 0 0 rgba(255, 255, 255, 0);
+  }
 }
 
 /* Reduced motion keeps brightness and word highlighting, but drops blur, size
@@ -481,5 +498,12 @@ html.ytmd-player-modes-karaoke
     .synced-line.current
     .text-lyrics {
     scale: 1 !important;
+  }
+
+  html.ytmd-player-modes-karaoke
+    #synced-lyrics-container
+    .synced-line.current
+    .ytmd-karaoke-word.ytmd-karaoke-sung {
+    animation: none !important;
   }
 }

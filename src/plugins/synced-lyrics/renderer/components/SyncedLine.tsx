@@ -23,6 +23,19 @@ interface SyncedLineProps {
 }
 
 const ENTER_LEAD_MS = 460;
+const WORD_POP_MIN_S = 0.18;
+const WORD_POP_MAX_S = 0.7;
+
+// A held note should keep its bloom for as long as the word is sung, while a
+// quick word still gets the same short flash.
+const wordPopSeconds = (line: LineLyrics, index: number) => {
+  const words = line.words;
+  if (!words) return WORD_POP_MIN_S;
+  const start = words[index].timeInMs;
+  const end = words[index + 1]?.timeInMs ?? line.timeInMs + line.duration;
+  const held = (end - start) / 1000;
+  return Math.min(WORD_POP_MAX_S, Math.max(WORD_POP_MIN_S, held * 0.9));
+};
 
 const useKaraokeState = (props: SyncedLineProps) => {
   const distance = createMemo(() =>
@@ -202,6 +215,7 @@ export const SyncedLine = (props: SyncedLineProps) => {
                       style={{
                         'transition-delay': `${index() * 0.05}s`,
                         'animation-delay': `${index() * 0.05}s`,
+                        '--ytmd-word-pop': `${wordPopSeconds(props.line, index())}s`,
                       }}
                     >
                       <yt-formatted-string
