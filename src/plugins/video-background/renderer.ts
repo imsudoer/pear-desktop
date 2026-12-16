@@ -13,6 +13,9 @@ const TOGGLE_ID = 'ytmd-video-background-toggle';
 const LAYER_ID = 'ytmd-video-background';
 const MAX_CANVAS_WIDTH = 1920;
 const TARGET_FPS = 30;
+const KEN_BURNS_SCALE = 0.03;
+const KEN_BURNS_CYCLE_MS = 40000;
+const KEN_BURNS_FPS = 20;
 
 type VideoFrameVideo = HTMLVideoElement & {
   requestVideoFrameCallback?: (
@@ -48,9 +51,13 @@ export class VideoBackgroundRenderer {
   rafHandle = 0;
   lastDrawAt = 0;
   frameCallback: ((now: number) => void) | null = null;
+  kenBurnsHandle = 0;
+  kenBurnsStartedAt = 0;
+  kenBurnsZoom = 1;
 
   resizeHandler: (() => void) | null = null;
   playbackHandler: (() => void) | null = null;
+  pauseHandler: (() => void) | null = null;
   dataHandler: (() => void) | null = null;
   observer: MutationObserver | null = null;
   backdropObserver: MutationObserver | null = null;
@@ -63,6 +70,16 @@ export class VideoBackgroundRenderer {
 
     this.mountLayer();
     this.applyConfig();
+
+    (window as unknown as Record<string, unknown>).__videoBackgroundDebug =
+      () => ({
+        active: this.isActive,
+        paused: this.video?.paused ?? null,
+        zoom: Number(this.kenBurnsZoom.toFixed(4)),
+        kenBurnsRunning: this.kenBurnsHandle > 0,
+        reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)')
+          .matches,
+      });
   }
 
   async onPlayerApiReady(
@@ -91,6 +108,7 @@ export class VideoBackgroundRenderer {
   stop() {
     this.stopped = true;
     this.stopDrawing();
+    this.stopKenBurns();
 
     if (this.dataHandler) {
       document.removeEventListener('videodatachange', this.dataHandler);
@@ -103,6 +121,9 @@ export class VideoBackgroundRenderer {
         this.video.removeEventListener('play', this.playbackHandler);
         this.video.removeEventListener('seeked', this.playbackHandler);
         this.video.removeEventListener('loadeddata', this.playbackHandler);
+      }
+      if (this.pauseHandler) {
+        this.video.removeEventListener('pause', this.pauseHandler);
       }
     }
     if (this.resizeHandler) {
@@ -118,6 +139,8 @@ export class VideoBackgroundRenderer {
     this.button?.remove();
     this.layer?.remove();
     this.clearPanelSurfaces();
+    delete (window as unknown as Record<string, unknown>)
+      .__videoBackgroundDebug;
     document.body.classList.remove(BODY_CLASS);
     document.documentElement.classList.remove(BODY_CLASS);
     for (const property of [
@@ -179,11 +202,15 @@ export class VideoBackgroundRenderer {
       this.refresh();
     };
     this.playbackHandler = () => {
+      this.stopKenBurns();
       if (!this.isActive) {
         return;
       }
       this.drawFrame();
       this.startDrawing();
+    };
+    this.pauseHandler = () => {
+      this.startKenBurns();
     };
     this.resizeHandler = () => {
       this.resizeCanvas();
@@ -194,6 +221,7 @@ export class VideoBackgroundRenderer {
     this.video?.addEventListener('play', this.playbackHandler);
     this.video?.addEventListener('seeked', this.playbackHandler);
     this.video?.addEventListener('loadeddata', this.playbackHandler);
+    this.video?.addEventListener('pause', this.pauseHandler);
 
     window.addEventListener('resize', this.resizeHandler);
 
@@ -529,6 +557,7 @@ export class VideoBackgroundRenderer {
       this.resizeCanvas();
       this.drawFrame();
       this.startDrawing();
+      this.startKenBurns();
       return;
     }
 
@@ -589,6 +618,14 @@ export class VideoBackgroundRenderer {
       context.fillStyle = '#000';
       context.fillRect(0, 0, canvasWidth, canvasHeight);
 
+      const zoom = this.kenBurnsZoom;
+      if (zoom > 1) {
+        context.save();
+        context.translate(canvasWidth / 2, canvasHeight / 2);
+        context.scale(zoom, zoom);
+        context.translate(-canvasWidth / 2, -canvasHeight / 2);
+      }
+
       if (fit === 'fill') {
         context.drawImage(
           video,
@@ -647,6 +684,10 @@ export class VideoBackgroundRenderer {
           canvasWidth,
           canvasHeight,
         );
+      }
+
+      if (zoom > 1) {
+        context.restore();
       }
     } catch (error) {
       if (!this.drawErrorLogged) {
@@ -712,6 +753,63 @@ export class VideoBackgroundRenderer {
       cancelAnimationFrame(this.rafHandle);
     }
     this.rafHandle = 0;
+  }
+
+  // A paused video never delivers new frames, so the background would sit
+  // frozen. Drift the last frame by a few percent instead, easing at both
+  // ends of the cycle so the turn-around never snaps.
+  private startKenBurns() {
+    this.stopKenBurns();
+    if (!this.isActive || !this.video?.paused) {
+      return;
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+
+    this.kenBurnsStartedAt = performance.now();
+    let lastDraw = 0;
+
+    const tick = (now: number) => {
+      if (!this.isActive || !this.video?.paused) {
+        this.kenBurnsHandle = 0;
+        this.kenBurnsZoom = 1;
+        return;
+      }
+
+      // The preference can flip while the loop runs, so it is re-read here
+      // instead of only when the pause starts.
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        this.kenBurnsHandle = 0;
+        this.kenBurnsZoom = 1;
+        this.drawFrame();
+        return;
+      }
+
+      if (now - lastDraw >= 1000 / KEN_BURNS_FPS) {
+        lastDraw = now;
+        const phase =
+          ((now - this.kenBurnsStartedAt) % KEN_BURNS_CYCLE_MS) /
+          KEN_BURNS_CYCLE_MS;
+        const wave = Math.cos(phase * Math.PI * 2);
+        const eased = (1 - wave) / 2;
+        const zoomOffset = KEN_BURNS_SCALE * eased;
+        this.kenBurnsZoom = 1 + zoomOffset;
+        this.drawFrame();
+      }
+
+      this.kenBurnsHandle = requestAnimationFrame(tick);
+    };
+
+    this.kenBurnsHandle = requestAnimationFrame(tick);
+  }
+
+  private stopKenBurns() {
+    if (this.kenBurnsHandle) {
+      cancelAnimationFrame(this.kenBurnsHandle);
+    }
+    this.kenBurnsHandle = 0;
+    this.kenBurnsZoom = 1;
   }
 }
 
