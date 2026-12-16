@@ -16,6 +16,8 @@ const TARGET_FPS = 30;
 const KEN_BURNS_SCALE = 0.03;
 const KEN_BURNS_CYCLE_MS = 40000;
 const KEN_BURNS_FPS = 20;
+const TRACK_TRANSITION_MS = 500;
+const TRACK_TRANSITION_ZOOM = 0.04;
 
 type VideoFrameVideo = HTMLVideoElement & {
   requestVideoFrameCallback?: (
@@ -54,6 +56,11 @@ export class VideoBackgroundRenderer {
   kenBurnsHandle = 0;
   kenBurnsStartedAt = 0;
   kenBurnsZoom = 1;
+  previousFrame: HTMLCanvasElement | null = null;
+  previousFrameContext: CanvasRenderingContext2D | null = null;
+  transitionStartedAt = 0;
+  transitionRafHandle = 0;
+  transitionHandler: (() => void) | null = null;
 
   resizeHandler: (() => void) | null = null;
   playbackHandler: (() => void) | null = null;
@@ -72,14 +79,21 @@ export class VideoBackgroundRenderer {
     this.applyConfig();
 
     (window as unknown as Record<string, unknown>).__videoBackgroundDebug =
-      () => ({
-        active: this.isActive,
-        paused: this.video?.paused ?? null,
-        zoom: Number(this.kenBurnsZoom.toFixed(4)),
-        kenBurnsRunning: this.kenBurnsHandle > 0,
-        reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)')
-          .matches,
-      });
+      () => {
+        const progress = this.transitionProgress(performance.now());
+        const transitionAmount = progress >= 0 ? 1 - progress : 0;
+        const settleScale = TRACK_TRANSITION_ZOOM * transitionAmount;
+        return {
+          active: this.isActive,
+          paused: this.video?.paused ?? null,
+          zoom: Number(this.kenBurnsZoom.toFixed(4)),
+          kenBurnsRunning: this.kenBurnsHandle > 0,
+          transitionActive: progress >= 0,
+          transitionZoom: Number((1 + settleScale).toFixed(4)),
+          reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)')
+            .matches,
+        };
+      };
   }
 
   async onPlayerApiReady(
@@ -116,6 +130,12 @@ export class VideoBackgroundRenderer {
     if (this.video) {
       if (this.dataHandler) {
         this.video.removeEventListener('peard:src-changed', this.dataHandler);
+      }
+      if (this.transitionHandler) {
+        this.video.removeEventListener(
+          'peard:src-changed',
+          this.transitionHandler,
+        );
       }
       if (this.playbackHandler) {
         this.video.removeEventListener('play', this.playbackHandler);
@@ -166,6 +186,10 @@ export class VideoBackgroundRenderer {
     this.frameCallback = null;
     this.resizeHandler = null;
     this.playbackHandler = null;
+    this.transitionHandler = null;
+    this.previousFrame = null;
+    this.previousFrameContext = null;
+    this.transitionStartedAt = 0;
     this.dataHandler = null;
     this.observer = null;
     this.backdropObserver = null;
@@ -212,12 +236,16 @@ export class VideoBackgroundRenderer {
     this.pauseHandler = () => {
       this.startKenBurns();
     };
+    this.transitionHandler = () => {
+      this.captureTransitionFrame();
+    };
     this.resizeHandler = () => {
       this.resizeCanvas();
     };
 
     document.addEventListener('videodatachange', this.dataHandler);
     this.video?.addEventListener('peard:src-changed', this.dataHandler);
+    this.video?.addEventListener('peard:src-changed', this.transitionHandler);
     this.video?.addEventListener('play', this.playbackHandler);
     this.video?.addEventListener('seeked', this.playbackHandler);
     this.video?.addEventListener('loadeddata', this.playbackHandler);
@@ -596,6 +624,71 @@ export class VideoBackgroundRenderer {
     }
   }
 
+  // Keep the last drawn frame so a track change can dissolve from it while
+  // the new clip settles from a slight zoom.
+  private captureTransitionFrame() {
+    const canvas = this.canvas;
+    if (!this.isActive || !canvas) {
+      return;
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    let previous = this.previousFrame;
+    if (!previous || !this.previousFrameContext) {
+      previous = document.createElement('canvas');
+      previous.width = canvas.width;
+      previous.height = canvas.height;
+      this.previousFrame = previous;
+      this.previousFrameContext = previous.getContext('2d');
+    }
+    if (previous.width !== canvas.width || previous.height !== canvas.height) {
+      previous.width = canvas.width;
+      previous.height = canvas.height;
+    }
+    try {
+      this.previousFrameContext?.drawImage(
+        canvas,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+      );
+    } catch {
+      return;
+    }
+    this.transitionStartedAt = performance.now();
+  }
+
+  // Eased dissolve progress (0..1), or -1 when no track transition runs.
+  private transitionProgress(now: number): number {
+    if (this.transitionStartedAt <= 0) {
+      return -1;
+    }
+    const elapsed = now - this.transitionStartedAt;
+    if (elapsed >= TRACK_TRANSITION_MS) {
+      this.transitionStartedAt = 0;
+      return -1;
+    }
+    const progress = Math.max(0, elapsed / TRACK_TRANSITION_MS);
+    const remaining = 1 - progress;
+    const remainingSquared = remaining * remaining;
+    const remainingCubed = remainingSquared * remaining;
+    return 1 - remainingCubed;
+  }
+
+  private requestTransitionFrame() {
+    if (this.transitionRafHandle || !this.isActive) {
+      return;
+    }
+    this.transitionRafHandle = requestAnimationFrame(() => {
+      this.transitionRafHandle = 0;
+      if (this.isActive) {
+        this.drawFrame();
+      }
+    });
+  }
+
   private drawFrame(): boolean {
     const canvas = this.canvas;
     const context = this.context;
@@ -618,7 +711,11 @@ export class VideoBackgroundRenderer {
       context.fillStyle = '#000';
       context.fillRect(0, 0, canvasWidth, canvasHeight);
 
-      const zoom = this.kenBurnsZoom;
+      const transition = this.transitionProgress(performance.now());
+      const transitionAmount = transition >= 0 ? 1 - transition : 0;
+      const settleScale = TRACK_TRANSITION_ZOOM * transitionAmount;
+      const settle = 1 + settleScale;
+      const zoom = this.kenBurnsZoom * settle;
       if (zoom > 1) {
         context.save();
         context.translate(canvasWidth / 2, canvasHeight / 2);
@@ -689,6 +786,27 @@ export class VideoBackgroundRenderer {
       if (zoom > 1) {
         context.restore();
       }
+
+      if (transition >= 0) {
+        const previous = this.previousFrame;
+        if (previous) {
+          context.save();
+          context.globalAlpha = 1 - transition;
+          context.drawImage(
+            previous,
+            0,
+            0,
+            previous.width,
+            previous.height,
+            0,
+            0,
+            canvasWidth,
+            canvasHeight,
+          );
+          context.restore();
+        }
+        this.requestTransitionFrame();
+      }
     } catch (error) {
       if (!this.drawErrorLogged) {
         this.drawErrorLogged = true;
@@ -753,6 +871,11 @@ export class VideoBackgroundRenderer {
       cancelAnimationFrame(this.rafHandle);
     }
     this.rafHandle = 0;
+
+    if (this.transitionRafHandle) {
+      cancelAnimationFrame(this.transitionRafHandle);
+    }
+    this.transitionRafHandle = 0;
   }
 
   // A paused video never delivers new frames, so the background would sit
