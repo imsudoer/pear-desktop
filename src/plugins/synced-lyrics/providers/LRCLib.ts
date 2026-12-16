@@ -99,9 +99,10 @@ export class LRCLib implements LyricProvider {
       }
 
       let ratio = Math.max(...permutations.map(([x, y]) => jaroWinkler(x, y)));
+      const directArtistMatch = ratio > 0.9;
 
       // If direct artist match is below threshold and we have tags, try matching with tags
-      if (ratio <= 0.9 && tags && tags.length > 0) {
+      if (!directArtistMatch && tags && tags.length > 0) {
         // Filter out the artist from tags to avoid duplicate comparisons
         const filteredTags = tags.filter(
           (tag) => tag.toLowerCase() !== artist.toLowerCase(),
@@ -133,6 +134,19 @@ export class LRCLib implements LyricProvider {
       }
 
       if (ratio <= 0.9) continue;
+      if (!directArtistMatch) {
+        // A tag can be the album or the title of another recording. When the
+        // artist itself doesn't match, the track name has to, or a result with
+        // swapped or unrelated metadata wins and shows the wrong version.
+        const titleVariants = [title, alternativeTitle]
+          .filter((value): value is string => !!value)
+          .map((value) => value.toLowerCase());
+        const trackName = item.trackName.toLowerCase();
+        const titleRatio = Math.max(
+          ...titleVariants.map((value) => jaroWinkler(value, trackName)),
+        );
+        if (titleRatio <= 0.8) continue;
+      }
       filteredResults.push(item);
     }
 
