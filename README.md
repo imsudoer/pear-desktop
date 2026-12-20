@@ -12,7 +12,8 @@
 
 </div>
 
-<!--![Screenshot](web/screenshot.png "Screenshot")-->
+<img width="1920" height="1040" alt="изображение_86163c3386617f3d" src="https://github.com/user-attachments/assets/cb43a6e7-598d-4e07-9c90-d6c7bd05019c" />
+
 
 - Native look & feel extension
 
