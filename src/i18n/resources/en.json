@@ -1161,6 +1161,27 @@
         "visualizer-type": "Visualizer Type"
       },
       "name": "Visualizer"
+    },
+    "volume-level": {
+      "description": "Controls loudness normalization and output volume, with presets and a custom level",
+      "menu": {
+        "mode": {
+          "label": "Volume mode",
+          "submenu": {
+            "custom": "Custom ({{percent}}%)",
+            "full": "Full volume",
+            "medium": "Medium (default)",
+            "yt": "YouTube Music normalization"
+          }
+        }
+      },
+      "name": "Volume level",
+      "prompt": {
+        "custom": {
+          "label": "Output level in percent (1-100, 100% = full volume)",
+          "title": "Custom volume level"
+        }
+      }
     }
   }
 }

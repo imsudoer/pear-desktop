@@ -4,11 +4,11 @@ import 'mdui/mdui.css';
 import 'mdui';
 
 import { loadI18n, setLanguage, t as i18t } from '@/i18n';
-import { disableVolumeNormalization } from '@/utils/disable-volume-normalization';
 import {
   defaultTrustedTypePolicy,
   registerWindowDefaultTrustedTypePolicy,
 } from '@/utils/trusted-types';
+import { installVolumeNormalization } from '@/utils/volume-normalization';
 
 import {
   createContext,
@@ -29,7 +29,9 @@ import type { QueueElement } from '@/types/queue';
 import type { SearchBoxElement } from '@/types/search-box-element';
 
 setTheme('dark');
-disableVolumeNormalization();
+installVolumeNormalization(
+  window.mainConfig.plugins.getPlugins()['volume-level'],
+);
 
 let api: (Element & MusicPlayer) | null = null;
 let isPluginLoaded = false;
