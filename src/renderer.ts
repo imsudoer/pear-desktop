@@ -4,6 +4,7 @@ import 'mdui/mdui.css';
 import 'mdui';
 
 import { loadI18n, setLanguage, t as i18t } from '@/i18n';
+import { disableVolumeNormalization } from '@/utils/disable-volume-normalization';
 import {
   defaultTrustedTypePolicy,
   registerWindowDefaultTrustedTypePolicy,
@@ -28,6 +29,7 @@ import type { QueueElement } from '@/types/queue';
 import type { SearchBoxElement } from '@/types/search-box-element';
 
 setTheme('dark');
+disableVolumeNormalization();
 
 let api: (Element & MusicPlayer) | null = null;
 let isPluginLoaded = false;
