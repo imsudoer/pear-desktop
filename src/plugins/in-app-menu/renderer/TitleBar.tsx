@@ -190,6 +190,7 @@ export const TitleBar = (props: TitleBarProps) => {
   const [openTarget, setOpenTarget] = createSignal<HTMLElement | null>(null);
   const [menu, setMenu] = createSignal<Menu | null>(null);
   const [mouseY, setMouseY] = createSignal(0);
+  let menuRevision = 0;
 
   const [data, { refetch }] = createResource(
     async () => (await props.ipc.invoke('get-menu')) as Promise<Menu | null>,
@@ -221,6 +222,10 @@ export const TitleBar = (props: TitleBarProps) => {
     )) as MenuItem | null;
 
     const newMenu = structuredClone(originalMenu);
+    // The application menu is rebuilt after configuration changes, which
+    // invalidates old command ids; keep the item instead of dropping it.
+    if (!menuItem) return newMenu;
+
     const stack = [...(newMenu?.items ?? [])];
     let now: MenuItem | undefined = stack.pop();
     while (now) {
@@ -229,8 +234,7 @@ export const TitleBar = (props: TitleBarProps) => {
         -1;
 
       if (index >= 0) {
-        if (menuItem) now?.submenu?.items?.splice(index, 1, menuItem);
-        else now?.submenu?.items?.splice(index, 1);
+        now?.submenu?.items?.splice(index, 1, menuItem);
       }
       if (now?.submenu) {
         stack.push(...now.submenu.items);
@@ -248,18 +252,20 @@ export const TitleBar = (props: TitleBarProps) => {
   ) => {
     const menuData = menu();
     if (!menuData) return;
+    const revision = menuRevision;
 
+    let newMenu = menuData;
     if (Array.isArray(radioGroup)) {
-      let newMenu = menuData;
       for (const item of radioGroup) {
         newMenu = await refreshMenuItem(newMenu, item.commandId);
       }
-
-      setMenu(newMenu);
-      return;
+    } else {
+      newMenu = await refreshMenuItem(menuData, commandId);
     }
 
-    setMenu(await refreshMenuItem(menuData, commandId));
+    // A full menu refresh already landed with the new command ids.
+    if (menuRevision !== revision) return;
+    setMenu(newMenu);
   };
 
   const listener = (e: MouseEvent) => {
@@ -268,6 +274,7 @@ export const TitleBar = (props: TitleBarProps) => {
 
   onMount(() => {
     props.ipc.on('close-all-in-app-menu-panel', async () => {
+      menuRevision += 1;
       setIgnoreTransition(true);
       setMenu(null);
       await refetch();
@@ -275,6 +282,7 @@ export const TitleBar = (props: TitleBarProps) => {
       setIgnoreTransition(false);
     });
     props.ipc.on('refresh-in-app-menu', async () => {
+      menuRevision += 1;
       setIgnoreTransition(true);
       await refetch();
       setMenu(data() ?? null);
@@ -381,10 +389,12 @@ export const TitleBar = (props: TitleBarProps) => {
           if (ignoreTransition()) return;
           const index = Number(element.getAttribute('data-index') ?? 0);
           const length = Number(element.getAttribute('data-length') ?? 1);
+          const endDelay = length * 0.025;
+          const startDelay = index * 0.025;
 
           (element as HTMLElement).style.setProperty(
             'transition-delay',
-            `${(length * 0.025) - (index * 0.025)}s`,
+            `${endDelay - startDelay}s`,
           );
         }}
       >
